@@ -944,6 +944,7 @@ function getLinkParam(name){
         <button data-subtab="frontend" onclick="switchSettingsSubTab('frontend')">後台設定</button>
         <button data-subtab="line" onclick="switchSettingsSubTab('line')">官方LINE設定</button>
         <button data-subtab="oldclient" onclick="switchSettingsSubTab('oldclient')">老客戶999</button>
+        <button data-subtab="vip" onclick="switchSettingsSubTab('vip')">特殊折扣</button>
       </div>
 
       <!-- ========== 開放預約時間：獨立一頁，開放星期／時段／緩衝／手動封鎖 ========== -->
@@ -1117,6 +1118,12 @@ function getLinkParam(name){
         </div>
 
         <div class="panel">
+          <h3>🛡️ 先由我確認價格，再傳應付金額</h3>
+          <p style="font-size:14.5px; color:#999; margin-bottom:12px; line-height:1.7;">開啟後：只有「第一次預約的新客戶」傳預約代碼過來時，系統不會自動回應付金額，只會告訴客戶「確認後會通知你，請先不用匯款」，同時用 LINE 通知你。你到後台確認有沒有特殊折扣（需要的話先改好價格），再按該筆預約的「💬 傳送應付金額給客戶」，客戶才會收到金額和匯款資訊。以前預約確認或完成過的舊客戶、已登記在「老客戶999」名單的人，不受影響，照原本自動回金額。關閉的話，所有客戶都是傳代碼後系統自動回金額。</p>
+          <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:16px;"><input type="checkbox" id="setHoldPayment" style="width:auto; margin:0;" onchange="saveHoldPayment()"> 新客戶傳代碼後，先由我確認價格再傳金額</label>
+        </div>
+
+        <div class="panel">
           <h3>💰 匯款資訊（客戶核對代碼後自動回覆）</h3>
           <p style="font-size:14.5px; color:#999; margin-bottom:12px; line-height:1.7;">客戶加LINE好友、傳送預約代碼過來核對成功時，除了應付金額（自動代入該筆預約費用），還會附上這段文字，告訴他怎麼匯款。</p>
           <textarea id="setPaymentInfo" style="min-height:100px;" placeholder="例如：&#10;銀行：OO銀行(700)&#10;帳號：1234-5678-9012&#10;戶名：翁笑笑&#10;匯款後請直接回覆這裡告知，完成匯款者優先保留時段。"></textarea>
@@ -1149,6 +1156,23 @@ function getLinkParam(name){
           <textarea id="oc_input" rows="5" style="width:100%;" placeholder="王小美 mei@gmail.com&#10;陳大明, ming@gmail.com"></textarea>
           <button class="btn" style="margin-top:10px;" onclick="addOldClients()">＋ 加入名單</button>
           <div id="oc_list" style="margin-top:16px; font-size:15px; line-height:1.9;"></div>
+        </div>
+      </div>
+      <div class="settings-subsection" id="settings-vip" style="display:none;">
+        <div class="panel">
+          <h3>⭐ 特殊折扣客戶（每次預約都自動打折）</h3>
+          <p style="font-size:14.5px; color:#999; margin-bottom:12px; line-height:1.7;">登記在這裡的人，之後每一次用這個 Email 在前台預約，系統都會自動算好折後價，客戶匯的就是正確金額，不限次數，直到你把他從名單刪除。只有你在下面勾選「可以打折」的項目才會打折，加購不打折；不能跟老客戶 999、95 折券疊加；善的力量（義診）不適用。</p>
+          <div style="background:#FFF8E8; border:1.5px solid var(--gold-border); border-radius:12px; padding:12px 14px; margin-bottom:14px;">
+            <div style="font-weight:800; margin-bottom:4px;">哪些項目可以打折（沒勾的一律不打折）</div>
+            <div style="font-size:13.5px; color:#999; line-height:1.6; margin-bottom:6px;">勾選的項目，名單裡的人預約時才會打折，加購不打折。有「N次」的包套方案一律不打折。</div>
+            <div id="vip_items" style="font-size:15px;"></div>
+          </div>
+          <div class="field"><label>姓名</label><input id="vip_name" placeholder="例如：王老師" autocomplete="off"></div>
+          <div class="field"><label>Email（客戶預約時填的 Email，要一樣才會套用）</label><input id="vip_email" placeholder="例如：teacher@gmail.com" autocomplete="off"></div>
+          <div class="field"><label>折數</label><select id="vip_rate"><option value="0.95">95 折</option><option value="0.9" selected>9 折</option><option value="0.85">85 折</option><option value="0.8">8 折</option><option value="0.75">75 折</option><option value="0.7">7 折</option></select></div>
+          <div class="field"><label>備註（只有你看得到，例如：自媒體老師）</label><input id="vip_note" placeholder="自媒體老師　全品項一律 9 折" autocomplete="off"></div>
+          <button class="btn" style="margin-top:6px;" onclick="addVip()">＋ 加入名單</button>
+          <div id="vip_list" style="margin-top:16px; font-size:15px; line-height:1.9;"></div>
         </div>
       </div>
       <div class="settings-subsection" id="settings-report" style="display:none;">
@@ -1385,6 +1409,9 @@ function saveLine(){ const v=document.getElementById('setLine').value.trim()||DE
 const K_IG='rt_ig_link';
 function loadIGLink(){ return localStorage.getItem(K_IG) || ''; }
 function saveIGLink(){ const v=document.getElementById('setIGLink').value.trim(); localStorage.setItem(K_IG, v); igLink=v; renderHeroContent(); pushRemoteSettings(); toast('Instagram連結已儲存'); }
+const K_HOLDPAY='rt_hold_payment';
+let holdPayment = (localStorage.getItem(K_HOLDPAY) !== '0');   // 預設開啟：客戶傳代碼後先由你確認價格，不自動回金額
+function saveHoldPayment(){ holdPayment=document.getElementById('setHoldPayment').checked; localStorage.setItem(K_HOLDPAY, holdPayment?'1':'0'); pushRemoteSettings(); toast(holdPayment?'已開啟：客戶傳代碼後，先通知你確認價格':'已關閉：客戶傳代碼後，系統自動回應付金額'); }
 const K_PAYMENT='rt_payment_info';
 function loadPaymentInfo(){ return localStorage.getItem(K_PAYMENT) || ''; }
 function savePaymentInfo(){ const v=document.getElementById('setPaymentInfo').value.trim(); localStorage.setItem(K_PAYMENT, v); paymentInfo=v; pushRemoteSettings(); toast('匯款資訊已儲存'); }
@@ -1687,6 +1714,7 @@ async function pullRemoteSettings(){
     if(data && data.addons){ addons = data.addons; saveAddons(addons); changed = true; }
     if(data && data.methods && data.methods.length){ methods = data.methods; saveMethods(methods); changed = true; }
     if(data && data.line){ lineLink = data.line; localStorage.setItem(K_LINE, lineLink); changed = true; }
+    if(data && typeof data.holdPayment === 'boolean'){ holdPayment = data.holdPayment; localStorage.setItem(K_HOLDPAY, holdPayment?'1':'0'); changed = true; }
     if(data && typeof data.paymentInfo === 'string'){ paymentInfo = data.paymentInfo; localStorage.setItem(K_PAYMENT, paymentInfo); changed = true; }
     if(data && typeof data.igLink === 'string'){ igLink = data.igLink; localStorage.setItem(K_IG, igLink); changed = true; }
     if(data && typeof data.welcomeMsg === 'string' && data.welcomeMsg){ welcomeMsg = data.welcomeMsg; localStorage.setItem(K_WELCOME, welcomeMsg); changed = true; }
@@ -1715,7 +1743,7 @@ function pushRemoteSettings(){
     fetch(webhookUrl, {
       method:'POST',
       headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body: JSON.stringify({ type:'settings', password: sessionStorage.getItem('rt_admin_pw')||'', services, addons, methods, line: lineLink, hero: heroContent, availability, paymentInfo, welcomeMsg, bookingPolicy, serviceDisclaimer, igLink, reportBrandName, reportIgHandle, reportClosing, reportChakraImageUrl, reportChakraMeanings })
+      body: JSON.stringify({ type:'settings', password: sessionStorage.getItem('rt_admin_pw')||'', services, addons, methods, line: lineLink, hero: heroContent, availability, paymentInfo, holdPayment, welcomeMsg, bookingPolicy, serviceDisclaimer, igLink, reportBrandName, reportIgHandle, reportClosing, reportChakraImageUrl, reportChakraMeanings })
     }).catch(err=>console.warn('雲端設定同步失敗', err));
   }catch(err){ console.warn('雲端設定同步失敗', err); }
 }
@@ -1945,7 +1973,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-11-26-124';
+const SITE_VERSION = 'v2026-11-29-129';
 let cloudStatus = '尚未讀取';
 let serviceDeepLinkDone = false;
 function findServiceByDeepLink(key){
@@ -2959,6 +2987,7 @@ async function reviewBooking(){
     name, email, datetime, serviceId,
     serviceName: (svc?svc.name:'') + (tierLabel? ' - '+tierLabel : ''),
     addonNames:sel.map(a=>a.name), price,
+    vipBase: vipEligibleBase(svc, tierLabel, basePrice),
     method:document.getElementById('pf_method').value,
     question:document.getElementById('pf_question').value.trim(),
     other:document.getElementById('pf_other').value.trim(),
@@ -3027,6 +3056,22 @@ async function offerCouponInReview(b){
   if(!webhookUrl || !b.email || !(Number(b.price)>0)) return;
   const svc = services.find(s=>s.id===b.serviceId);
   if(svc && svc.isCharity) return;
+  try{
+    const sepV = webhookUrl.includes('?') ? '&' : '?';
+    const resV = await fetch(webhookUrl + sepV + 'action=vipCheck&email=' + encodeURIComponent(b.email));
+    const dV = await resV.json();
+    if(dV && dV.isVip && Number(b.vipBase)>0){
+      if(pendingBooking !== b) return;
+      const orig = Number(b.price), base = Math.min(Number(b.vipBase), orig);
+      const fin = Math.round(base*Number(dV.rate)) + (orig-base);
+      const lbl = vipRateText(dV.rate);
+      const feeV = document.getElementById('reviewFeeLine');
+      if(feeV) feeV.innerHTML = `<b>費用：</b><span style="text-decoration:line-through; opacity:.6;">NT$${orig.toLocaleString()}</span> → <b style="color:var(--gold-text);">NT$${fin.toLocaleString()}</b>（專屬 ${lbl} 優惠）`;
+      const boxV = document.getElementById('couponOfferBox');
+      if(boxV) boxV.innerHTML = `<div style="background:#FFF8E8; border:1.5px solid var(--gold-border); border-radius:12px; padding:14px; margin-top:12px; text-align:center; font-size:16.5px; line-height:1.8; color:var(--brown);">🏷️ <b>${esc(dV.name||b.name)}</b>，你的專屬 <b>${lbl}</b> 優惠已經幫你算好了，應付 <b>NT$${fin.toLocaleString()}</b></div>`;
+      return;
+    }
+  }catch(eV){ console.warn('特殊折扣查詢失敗', eV); }
   try{
     const sep0 = webhookUrl.includes('?') ? '&' : '?';
     const res0 = await fetch(webhookUrl + sep0 + 'action=oldClientCheck&email=' + encodeURIComponent(b.email));
@@ -3121,6 +3166,7 @@ async function confirmAndSubmit(confirmPlanChange, confirmSecondBooking){
   // 如果後端判斷這是同一人（同Email）在同一個時段的重複送出，
   // 就不再當成一筆新預約，改用原本那筆的代碼顯示，避免出現兩筆一樣的預約
   if(result && result.couponApplied && result.finalPrice != null){ rec.price = Number(result.finalPrice); }
+  if(result && result.vipApplied && result.finalPrice != null){ rec.price = Number(result.finalPrice); rec.vip = result.vipLabel || '是'; }
   if(result && result.oldClientApplied && result.finalPrice != null){ rec.price = Number(result.finalPrice); rec.oldClient = '是'; rec._ocName = result.oldClientName || rec.name; }
   try{ const rc = (result && result.refCode) || refCodeForEmail(rec.email); if(rc) localStorage.setItem('rt_my_ref', rc); }catch(e){}
   try{ refreshShareBox(); }catch(e){}
@@ -3237,10 +3283,80 @@ function switchSettingsSubTab(tab){
   document.getElementById('settings-'+tab).style.display='block';
   document.querySelectorAll('#settingsSubNav button').forEach(b=>b.classList.toggle('active', b.dataset.subtab===tab));
   if(tab==='oldclient') loadOldClients();
+  if(tab==='vip'){ renderVipItems(); loadVip(); }
 }
 async function ocCall(payload){
   const res = await fetch(webhookUrl, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({...payload, password: sessionStorage.getItem('rt_admin_pw')||''})});
   return res.json();
+}
+/* 特殊折扣只算在「你勾選可以打折」的項目上（後台 設定 → 特殊折扣 → 哪些項目可以打折）。
+   沒勾的一律不打折；善的力量與「N次」包套方案也一律不打折。回傳可以打折的金額（0＝不打折） */
+function vipEligibleBase(svc, tierLabel, basePrice){
+  if(!svc || svc.isCharity) return 0;
+  if(tierLabel){
+    const m = tierLabel.match(/(\d+)\s*次/);
+    if(m && Number(m[1])>=2) return 0;
+    return (svc.vipTiers||[]).includes(tierLabel) ? basePrice : 0;
+  }
+  return svc.vipOk ? basePrice : 0;
+}
+function renderVipItems(){
+  const box=document.getElementById('vip_items'); if(!box) return;
+  const rows=[];
+  services.filter(s=>!s.isCharity).forEach(s=>{
+    const tiers = parseTiers(s.tiers||[]);
+    if(tiers.length){
+      rows.push(`<div style="font-weight:700; margin-top:10px;">${esc(s.name)}${s.hidden?'（已隱藏）':''}</div>`);
+      tiers.forEach((t,ti)=>{
+        const on=(s.vipTiers||[]).includes(t.label);
+        rows.push(`<label style="display:flex; align-items:center; gap:8px; cursor:pointer; padding:3px 0 3px 12px;"><input type="checkbox" style="width:auto; margin:0;" ${on?'checked':''} onchange="toggleVipItem('${s.id}',${ti},this.checked)"> ${esc(t.label)}</label>`);
+      });
+    } else {
+      rows.push(`<label style="display:flex; align-items:center; gap:8px; cursor:pointer; padding:6px 0; font-weight:700;"><input type="checkbox" style="width:auto; margin:0;" ${s.vipOk?'checked':''} onchange="toggleVipItem('${s.id}',-1,this.checked)"> ${esc(s.name)}${s.hidden?'（已隱藏）':''}</label>`);
+    }
+  });
+  box.innerHTML = rows.join('') || '<span style="color:#999;">目前沒有服務項目</span>';
+}
+function toggleVipItem(sid, ti, on){
+  const s=services.find(x=>x.id===sid); if(!s) return;
+  if(ti<0){ s.vipOk=!!on; }
+  else {
+    const t=parseTiers(s.tiers||[])[ti]; if(!t) return;
+    const set=new Set(s.vipTiers||[]);
+    if(on) set.add(t.label); else set.delete(t.label);
+    s.vipTiers=[...set];
+  }
+  saveServices(services); pushRemoteSettings();
+  toast(on?'已加入：特殊折扣客戶預約這個項目會打折':'已取消：這個項目不打折');
+}
+function vipRateText(rate){ const n=Math.round(Number(rate)*100); return (n%10===0?(n/10):n)+'折'; }
+async function loadVip(){
+  const box=document.getElementById('vip_list'); if(!box) return;
+  if(!webhookUrl){ box.textContent='尚未設定雲端網址'; return; }
+  box.textContent='載入中...';
+  try{
+    const r=await ocCall({type:'listVip'});
+    if(!r||!r.ok){ box.textContent='讀取失敗，請稍後再試'; return; }
+    if(!r.list.length){ box.innerHTML='<span style="color:#999;">目前名單是空的</span>'; return; }
+    box.innerHTML='<div style="color:#999; margin-bottom:6px;">共 '+r.list.length+' 位</div>'+r.list.map(x=>`<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:1px solid #F0E6D2; padding:6px 0;"><span>⭐ ${esc(x.name||'（未填姓名）')}｜${esc(x.email)}｜<b>${vipRateText(x.rate)}</b>${x.note?'｜'+esc(x.note):''}</span><button style="font-family:inherit; cursor:pointer; border:1.5px solid #EBD3CE; background:#fff; color:#B4756A; font-size:14px; font-weight:700; padding:4px 10px; border-radius:999px;" onclick="deleteVip('${esc(x.email)}')">刪除</button></div>`).join('');
+  }catch(e){ box.textContent='讀取失敗，請檢查網路'; }
+}
+async function addVip(){
+  const name=document.getElementById('vip_name').value.trim();
+  const email=document.getElementById('vip_email').value.trim().toLowerCase();
+  const rate=Number(document.getElementById('vip_rate').value);
+  const note=document.getElementById('vip_note').value.trim();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ toast('請輸入正確的 Email'); return; }
+  try{
+    const r=await ocCall({type:'addVip', entries:[{name,email,rate,note}]});
+    if(r&&r.ok&&r.added){ toast('已加入特殊折扣名單'); ['vip_name','vip_email','vip_note'].forEach(id=>document.getElementById(id).value=''); loadVip(); }
+    else if(r&&r.ok&&r.duplicate) toast('這個 Email 已經在名單裡了，要改折數請先刪除再重新加入');
+    else toast('加入失敗，請確認 Email 與折數');
+  }catch(e){ toast('加入失敗，請檢查網路'); }
+}
+async function deleteVip(email){
+  if(!confirm('確定要把 '+email+' 從特殊折扣名單刪除嗎？之後他預約就不會再自動打折。')) return;
+  try{ const r=await ocCall({type:'deleteVip', email}); if(r&&r.ok){ toast('已刪除'); loadVip(); } else toast('刪除失敗'); }catch(e){ toast('刪除失敗，請檢查網路'); }
 }
 async function loadOldClients(){
   const box=document.getElementById('oc_list'); if(!box) return;
@@ -3356,6 +3472,7 @@ function renderList(){
       ${r.question?`<div class="rec-note">諮詢問題：${esc(r.question)}</div>`:''}
       ${r.other?`<div class="rec-note">其他備註：${esc(r.other)}</div>`:''}
       ${(!r.lineUserId && (r.status==='待確認'||r.status==='已確認') && r.code)?`<div class="rec-note" style="background:#FFF4E5;color:#9A5B00;">⚠️ 尚未綁定 LINE：客戶還沒把預約代碼 <b>${esc(r.code)}</b> 傳到官方 LINE（或系統沒讀到），所以不會收到自動提醒。可以請他再傳一次代碼。</div>`:''}
+      ${r.vip?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">⭐ 已套用特殊折扣 ${esc(r.vip)}</div>`:''}
       ${r.oldClient?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">🏷️ 已套用老客戶 999 回訪 9 折</div>`:''}
       ${r.proxyBooker?`<div class="rec-note">👥 代訂人：${esc(r.proxyBooker)}${r.status==='已完成'?'（已完成，95折券已處理）':'（標記完成後，系統會發 95 折券給代訂人）'}</div>`:''}
       ${r.adminNote?`<div class="rec-note" style="background:#F3F0FF;color:#5B4B9A;">📝 備註：${esc(r.adminNote)}</div>`:''}
@@ -3372,6 +3489,7 @@ function renderList(){
           let html = `<button onclick="openReportForm('${r.id}')">${label}</button>`;
           if(rep) html += `<button onclick="openReportCard('${r.id}')">🪧 查看／發送</button>`;
           return html; })()}
+        ${(r.status==='待確認' && Number(r.price)>0 && r.lineUserId)?`<button onclick="sendPaymentInfoToCustomer('${r.id}')" style="background:#FFF4E5; border-color:#E8B96A; color:#9A5B00;">💬 傳送應付金額給客戶</button>`:''}
         ${(r.status==='待確認' && Number(r.price)>0)?`<button onclick="copyVerifyMsg('${r.id}')">📋 複製核對訊息</button>`:''}
         ${(r.status==='已確認'||r.status==='待確認')?`<button onclick="openRescheduleForm('${r.id}')">📆 改期</button>`:''}
         ${r.email?`<button onclick="copyReferralMsg('${r.id}')">🎁 複製推薦連結</button>`:''}
@@ -5011,11 +5129,27 @@ function buildBookingSuccessText(r){
 /* 客戶傳代碼但系統沒讀到時，你可以自己複製這則「核對成功＋匯款資訊」貼給客戶（內容跟系統自動回覆的一樣） */
 function buildVerifyMsg(r){
   const lines = ['已收到，你的預約代碼已核對成功 🌙', ''];
-  if(r.oldClient) lines.push(`🏷️ ${r.name||''} 歡迎回來！預約系統全面升級，老客戶回歸享專屬 9 折優惠，已幫你算好了 💛`);
+  if(r.vip) lines.push(`🏷️ ${r.name||''} 你的專屬 ${r.vip} 優惠已經幫你算好了 💛`);
+  else if(r.oldClient) lines.push(`🏷️ ${r.name||''} 歡迎回來！預約系統全面升級，老客戶回歸享專屬 9 折優惠，已幫你算好了 💛`);
   lines.push(`💰 應付金額：NT$${Number(r.price||0)}`);
   if((paymentInfo||'').trim()){ lines.push('', paymentInfo.trim()); }
   lines.push('', '完成匯款後請直接回覆這裡告知，若同一時段有多人登記，將以完成匯款的先後順序為準。', '', `🔑 代碼：${r.code||''}`);
   return lines.join('\n');
+}
+/* 確認好價格（有特殊折扣的話先改好）後，把「應付金額＋匯款資訊」直接傳到客戶的官方LINE */
+async function sendPaymentInfoToCustomer(id){
+  const r=records.find(x=>x.id===id); if(!r) return;
+  if(!webhookUrl){ toast('尚未設定雲端網址'); return; }
+  if(!confirm('要把「應付金額 NT$'+Number(r.price||0).toLocaleString()+'」和匯款資訊，直接傳到 '+(r.name||'客戶')+' 的官方 LINE 嗎？\n\n如果這位客戶有特殊折扣，請先到「編輯」改好價格再傳。')) return;
+  try{
+    const res=await fetch(webhookUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({type:'sendPaymentInfo',password:sessionStorage.getItem('rt_admin_pw')||'',code:r.code})});
+    const j=await res.json();
+    if(j&&j.ok) toast('已傳送應付金額給客戶');
+    else if(j&&j.error==='no_line') toast('這位客戶還沒綁定 LINE，請改用「複製核對訊息」自己貼給他');
+    else if(j&&j.error==='no_fee') toast('這筆費用是 0，不需要傳金額');
+    else toast('傳送失敗：'+((j&&j.error)||'請稍後再試'));
+  }catch(err){ toast('傳送失敗，請檢查網路連線'); }
 }
 function copyVerifyMsg(id){
   const r=records.find(x=>x.id===id); if(!r) return;
@@ -5111,6 +5245,7 @@ async function syncManualBookingToCloud(rec){
 function renderSettings(){
   document.getElementById('setLine').value = lineLink;
   document.getElementById('setPaymentInfo').value = paymentInfo;
+  { const hp=document.getElementById('setHoldPayment'); if(hp) hp.checked = !!holdPayment; }
   document.getElementById('setIGLink').value = igLink;
   document.getElementById('setWelcomeMsg').value = welcomeMsg;
   document.getElementById('setReportBrand').value = reportBrandName;
