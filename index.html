@@ -950,8 +950,7 @@ function getLinkParam(name){
         <button data-subtab="report" onclick="switchSettingsSubTab('report')">報告書設定</button>
         <button data-subtab="frontend" onclick="switchSettingsSubTab('frontend')">後台設定</button>
         <button data-subtab="line" onclick="switchSettingsSubTab('line')">官方LINE設定</button>
-        <button data-subtab="oldclient" onclick="switchSettingsSubTab('oldclient')">老客戶999</button>
-        <button data-subtab="vip" onclick="switchSettingsSubTab('vip')">特殊折扣</button>
+        <button data-subtab="vip" onclick="switchSettingsSubTab('vip')">特殊折扣（含老客戶999）</button>
       </div>
 
       <!-- ========== 開放預約時間：獨立一頁，開放星期／時段／緩衝／手動封鎖 ========== -->
@@ -1155,16 +1154,6 @@ function getLinkParam(name){
       </div>
 
       <!-- ========== 報告書設定：卡片品牌文字／AI整理重點金鑰說明 ========== -->
-      <div class="settings-subsection" id="settings-oldclient" style="display:none;">
-        <div class="panel">
-          <h3>🏷️ 老客戶 999 名單（回訪第一次自動 9 折）</h3>
-          <p style="font-size:14.5px; color:#999; margin-bottom:12px; line-height:1.7;">把早期 999 時期的老客戶先登記在這裡。他們之後用這個 Email 在前台預約，系統會自動顯示「歡迎回來」並直接算 9 折，客戶匯的就是正確金額。每人只能用一次，不能跟 95 折優惠券疊加，善的力量不適用。</p>
-          <label class="wp-l">一行一位：姓名 Email（中間用空格或逗號隔開）</label>
-          <textarea id="oc_input" rows="5" style="width:100%;" placeholder="王小美 mei@gmail.com&#10;陳大明, ming@gmail.com"></textarea>
-          <button class="btn" style="margin-top:10px;" onclick="addOldClients()">＋ 加入名單</button>
-          <div id="oc_list" style="margin-top:16px; font-size:15px; line-height:1.9;"></div>
-        </div>
-      </div>
       <div class="settings-subsection" id="settings-vip" style="display:none;">
         <div class="panel">
           <h3>⭐ 特殊折扣客戶（每次預約都自動打折）</h3>
@@ -1180,6 +1169,14 @@ function getLinkParam(name){
           <div class="field"><label>備註（只有你看得到，例如：自媒體老師）</label><input id="vip_note" placeholder="自媒體老師　全品項一律 9 折" autocomplete="off"></div>
           <button class="btn" style="margin-top:6px;" onclick="addVip()">＋ 加入名單</button>
           <div id="vip_list" style="margin-top:16px; font-size:15px; line-height:1.9;"></div>
+        </div>
+        <div class="panel">
+          <h3>🏷️ 老客戶 999 名單（回訪第一次自動 9 折）</h3>
+          <p style="font-size:14.5px; color:#999; margin-bottom:12px; line-height:1.7;">把早期 999 時期的老客戶先登記在這裡。他們之後用這個 Email 在前台預約，系統會自動顯示「歡迎回來」並直接算 9 折，客戶匯的就是正確金額。每人只能用一次，不能跟 95 折優惠券疊加，善的力量不適用。</p>
+          <label class="wp-l">一行一位：姓名 Email（中間用空格或逗號隔開）</label>
+          <textarea id="oc_input" rows="5" style="width:100%;" placeholder="王小美 mei@gmail.com&#10;陳大明, ming@gmail.com"></textarea>
+          <button class="btn" style="margin-top:10px;" onclick="addOldClients()">＋ 加入名單</button>
+          <div id="oc_list" style="margin-top:16px; font-size:15px; line-height:1.9;"></div>
         </div>
       </div>
       <div class="settings-subsection" id="settings-report" style="display:none;">
@@ -1980,7 +1977,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-11-29-131';
+const SITE_VERSION = 'v2026-11-29-132';
 let cloudStatus = '尚未讀取';
 let serviceDeepLinkDone = false;
 function findServiceByDeepLink(key){
@@ -3289,8 +3286,7 @@ function switchSettingsSubTab(tab){
   document.querySelectorAll('.settings-subsection').forEach(s=>s.style.display='none');
   document.getElementById('settings-'+tab).style.display='block';
   document.querySelectorAll('#settingsSubNav button').forEach(b=>b.classList.toggle('active', b.dataset.subtab===tab));
-  if(tab==='oldclient') loadOldClients();
-  if(tab==='vip'){ renderVipItems(); loadVip(); }
+  if(tab==='vip'){ renderVipItems(); loadVip(); loadOldClients(); }
 }
 async function ocCall(payload){
   const res = await fetch(webhookUrl, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({...payload, password: sessionStorage.getItem('rt_admin_pw')||''})});
