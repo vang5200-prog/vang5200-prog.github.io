@@ -1977,7 +1977,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-11-29-132';
+const SITE_VERSION = 'v2026-11-29-133';
 let cloudStatus = '尚未讀取';
 let serviceDeepLinkDone = false;
 function findServiceByDeepLink(key){
@@ -5154,9 +5154,14 @@ function buildBookingSuccessText(r){
   ];
   if(r.method) lines.push(`📞 諮詢方式：${r.method}`);
   if(Number(r.price)>0) lines.push(`💰 費用：NT$${Number(r.price).toLocaleString()}`);
-  lines.push('', `🔑 預約代碼：${r.code||''}`,
-    '請把這組代碼直接回覆在這裡給我，系統才會在預約前一天和前 1 小時自動提醒你，諮詢後也會有後續的關心訊息 🙏',
-    '', '🎁 之後想分享給朋友，在這裡輸入「分享」，我會給你專屬分享連結，朋友完成預約你就能領 95 折優惠券。');
+  if(r.lineUserId){
+    // 已經綁定官方LINE（客戶傳過代碼，或你已手動綁定）：不用再請他回傳代碼
+    lines.push('', '預約前一天和前 1 小時，系統會自動提醒你，諮詢後也會有後續的關心訊息 🙏');
+  } else {
+    lines.push('', `🔑 預約代碼：${r.code||''}`,
+      '請把這組代碼直接回覆在這裡給我，系統才會在預約前一天和前 1 小時自動提醒你，諮詢後也會有後續的關心訊息 🙏');
+  }
+  lines.push('', '🎁 之後想分享給朋友，在這裡輸入「分享」，我會給你專屬分享連結，朋友完成預約你就能領 95 折優惠券。');
   return lines.join('\n');
 }
 /* 客戶傳代碼但系統沒讀到時，你可以自己複製這則「核對成功＋匯款資訊」貼給客戶（內容跟系統自動回覆的一樣） */
