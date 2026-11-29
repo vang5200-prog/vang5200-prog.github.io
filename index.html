@@ -829,6 +829,13 @@ function getLinkParam(name){
 </div>
 
 <!-- 預約完成後的「加LINE好友」提醒彈窗：很多客戶送出預約後忘記加LINE，所以獨立跳出來，比放在頁面裡的按鈕更顯眼 -->
+<div class="modal-overlay" id="bindLineOverlay">
+  <div class="modal" style="max-width:460px;">
+    <div class="modal-head"><h3 style="margin:0; font-size:18px;">🔗 手動綁定 LINE</h3><button onclick="closeBindLine()" style="border:none; background:none; font-size:22px; cursor:pointer;">✕</button></div>
+    <div id="bindLineHint" style="font-size:14.5px; color:#999; line-height:1.7; margin-bottom:10px;"></div>
+    <div id="bindLineList" style="font-size:15px;"></div>
+  </div>
+</div>
 <div class="modal-overlay" id="lineReminderModalOverlay">
   <div class="modal" style="max-width:420px; text-align:center;">
     <div style="font-size:38px; margin-bottom:4px;">⚠️</div>
@@ -1973,7 +1980,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-11-29-129';
+const SITE_VERSION = 'v2026-11-29-131';
 let cloudStatus = '尚未讀取';
 let serviceDeepLinkDone = false;
 function findServiceByDeepLink(key){
@@ -3329,6 +3336,34 @@ function toggleVipItem(sid, ti, on){
   saveServices(services); pushRemoteSettings();
   toast(on?'已加入：特殊折扣客戶預約這個項目會打折':'已取消：這個項目不打折');
 }
+/* 手動綁定 LINE：客戶只要在官方LINE傳過任何訊息或加過好友，就會出現在這份名單，
+   你選對人就能直接把他的LINE綁到這筆預約，不用客戶再回傳預約代碼 */
+let bindLineTarget = null;
+function closeBindLine(){ document.getElementById('bindLineOverlay').classList.remove('open'); }
+async function openBindLine(id){
+  const r=records.find(x=>x.id===id); if(!r) return;
+  bindLineTarget=r;
+  const ov=document.getElementById('bindLineOverlay'), list=document.getElementById('bindLineList'), hint=document.getElementById('bindLineHint');
+  hint.innerHTML='為 <b>'+esc(r.name||'')+'</b> 的預約（代碼 '+esc(r.code||'')+'）選擇他的 LINE 帳號。名單是「最近在官方 LINE 傳過訊息或加好友」的人，最新的在最上面，請對照顯示名稱和他傳的內容。';
+  list.textContent='載入中...'; ov.classList.add('open');
+  if(!webhookUrl){ list.textContent='尚未設定雲端網址'; return; }
+  try{
+    const j=await ocCall({type:'listLineContacts'});
+    if(!j||!j.ok){ list.textContent='讀取失敗，請稍後再試'; return; }
+    if(!j.list.length){ list.innerHTML='<span style="color:#999;">目前沒有紀錄。需要客戶在官方 LINE 傳過任何一句話（或剛加好友）才會出現。</span>'; return; }
+    list.innerHTML=j.list.map((x,i)=>`<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:1px solid #F0E6D2; padding:8px 0;"><div style="min-width:0;"><b>${esc(x.name||'（沒有顯示名稱）')}</b><div style="font-size:13px; color:#999;">${esc(fmtDt(x.lastAt))}｜${esc(x.lastText||'')}</div></div><button style="flex:none; font-family:inherit; cursor:pointer; border:1.5px solid var(--gold-border); background:#FFF8E8; color:var(--brown); font-size:14px; font-weight:700; padding:6px 12px; border-radius:999px;" onclick="bindLinePick(${i})">選這位</button></div>`).join('');
+    window._bindLineContacts=j.list;
+  }catch(e){ list.textContent='讀取失敗，請檢查網路'; }
+}
+async function bindLinePick(i){
+  const x=(window._bindLineContacts||[])[i], r=bindLineTarget; if(!x||!r) return;
+  if(!confirm('要把 LINE「'+(x.name||'未命名')+'」綁定給 '+(r.name||'客戶')+' 的預約嗎？\n\n綁定後，預約前一天、前 1 小時的提醒就會傳到這個 LINE。請確認是同一個人。')) return;
+  try{
+    const j=await ocCall({type:'bindLine', code:r.code, userId:x.userId});
+    if(j&&j.ok){ r.lineUserId=x.userId; saveRecords(records); closeBindLine(); try{ renderList(); }catch(e){} toast('已綁定 LINE'); }
+    else toast('綁定失敗：'+((j&&j.error)||'請稍後再試'));
+  }catch(e){ toast('綁定失敗，請檢查網路'); }
+}
 function vipRateText(rate){ const n=Math.round(Number(rate)*100); return (n%10===0?(n/10):n)+'折'; }
 async function loadVip(){
   const box=document.getElementById('vip_list'); if(!box) return;
@@ -3471,7 +3506,9 @@ function renderList(){
       </div>
       ${r.question?`<div class="rec-note">諮詢問題：${esc(r.question)}</div>`:''}
       ${r.other?`<div class="rec-note">其他備註：${esc(r.other)}</div>`:''}
-      ${(!r.lineUserId && (r.status==='待確認'||r.status==='已確認') && r.code)?`<div class="rec-note" style="background:#FFF4E5;color:#9A5B00;">⚠️ 尚未綁定 LINE：客戶還沒把預約代碼 <b>${esc(r.code)}</b> 傳到官方 LINE（或系統沒讀到），所以不會收到自動提醒。可以請他再傳一次代碼。</div>`:''}
+      ${(!r.lineUserId && r.paySent && (r.status==='待確認'||r.status==='已確認'))?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">✅ 已手動傳匯款資料給客戶（對方還沒綁定 LINE，所以不會收到 LINE 自動提醒，提醒會改寄 Email）</div>`:''}
+      ${(!r.lineUserId && !r.paySent && (r.status==='待確認'||r.status==='已確認') && r.code)?`<div class="rec-note" style="background:#FFF4E5;color:#9A5B00;">⚠️ 尚未綁定 LINE：客戶還沒把預約代碼 <b>${esc(r.code)}</b> 傳到官方 LINE（或系統沒讀到），所以不會收到自動提醒。可以請他再傳一次代碼，或按下面的「手動綁定 LINE」。</div>`:''}
+      ${(!r.lineUserId && (r.status==='待確認'||r.status==='已確認') && r.code)?`<div style="margin:4px 0 8px;"><button onclick="openBindLine('${r.id}')" style="font-family:inherit; cursor:pointer; border:1.5px solid #E8B96A; background:#FFF4E5; color:#9A5B00; font-size:14px; font-weight:700; padding:6px 14px; border-radius:999px;">🔗 手動綁定 LINE（不用客戶再傳代碼）</button></div>`:''}
       ${r.vip?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">⭐ 已套用特殊折扣 ${esc(r.vip)}</div>`:''}
       ${r.oldClient?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">🏷️ 已套用老客戶 999 回訪 9 折</div>`:''}
       ${r.proxyBooker?`<div class="rec-note">👥 代訂人：${esc(r.proxyBooker)}${r.status==='已完成'?'（已完成，95折券已處理）':'（標記完成後，系統會發 95 折券給代訂人）'}</div>`:''}
@@ -5154,6 +5191,17 @@ async function sendPaymentInfoToCustomer(id){
 function copyVerifyMsg(id){
   const r=records.find(x=>x.id===id); if(!r) return;
   copyTextToClipboard(buildVerifyMsg(r), '已複製核對訊息（含匯款資訊），貼給客戶就可以了');
+  markPaySent(r);
+}
+/* 複製核對訊息＝你要手動把匯款資料傳給客戶了：記錄「已手動傳匯款資料」，之後不再顯示「尚未綁定 LINE」的警示 */
+async function markPaySent(r){
+  if(r.paySent) return;
+  r.paySent='是'; saveRecords(records); try{ renderList(); }catch(e){}
+  try{
+    if(!webhookUrl) return;
+    await fetch(webhookUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+      body:JSON.stringify({type:'markPaySent',password:sessionStorage.getItem('rt_admin_pw')||'',code:r.code})});
+  }catch(e){ console.warn('記錄已傳匯款資料失敗', e); }
 }
 function copyBookingSuccess(id){
   const r=records.find(x=>x.id===id); if(!r) return;
