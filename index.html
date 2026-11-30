@@ -1981,7 +1981,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-11-30-136';
+const SITE_VERSION = 'v2026-11-30-137';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3520,12 +3520,17 @@ function renderList(){
       ${(!r.lineUserId && (r.status==='待確認'||r.status==='已確認') && r.code)?`<div style="margin:4px 0 8px;"><button onclick="openBindLine('${r.id}')" style="font-family:inherit; cursor:pointer; border:1.5px solid #E8B96A; background:#FFF4E5; color:#9A5B00; font-size:14px; font-weight:700; padding:6px 14px; border-radius:999px;">🔗 手動綁定 LINE（不用客戶再傳代碼）</button></div>`:''}
       ${r.vip?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">⭐ 已套用特殊折扣 ${esc(r.vip)}</div>`:''}
       ${r.oldClient?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">🏷️ 已套用老客戶 999 回訪 9 折</div>`:''}
-      ${r.proxyBooker?`<div class="rec-note">👥 代訂人：${esc(r.proxyBooker)}${r.status==='已完成'?'（已完成，95折券已處理）':'（按「✅ 諮詢已做完」後，系統會發 95 折券給代訂人）'}</div>`:''}
+      ${r.proxyBooker?`<div class="rec-note">👥 代訂人：${esc(r.proxyBooker)}${r.status==='已完成'?'（已完成，95折券已處理）':'（按「結案」後，系統會發 95 折券給代訂人）'}</div>`:''}
       ${r.adminNote?`<div class="rec-note" style="background:#F3F0FF;color:#5B4B9A;">📝 備註：${esc(r.adminNote)}</div>`:''}
-      ${r.referrer?`<div class="rec-note">🤝 介紹人：${esc(r.referrer)}${r.status==='已完成'?'（已完成，95折券已處理）':'（按「✅ 諮詢已做完」後，系統會發 95 折券給介紹人）'}</div>`:''}
+      ${r.referrer?`<div class="rec-note">🤝 介紹人：${esc(r.referrer)}${r.status==='已完成'?'（已完成，95折券已處理）':'（按「結案」後，系統會發 95 折券給介紹人）'}</div>`:''}
+      ${r.status==='已確認'?(()=>{ const t=new Date(r.datetime); const past=!isNaN(t)&&t.getTime()<=Date.now();
+        return past ? `<div class="rec-note" style="background:#FFF4E5; color:#9A5B00;">🕘 諮詢時間已過，還沒結案（做完報告書後，記得按下面「結案」）</div>` : `<div class="rec-note">⏳ 還沒諮詢</div>`; })():''}
       <div class="rec-actions">
         ${r.status==='待確認'?`<button class="primary" onclick="quickStatus('${r.id}','已確認')">確認預約</button>`:''}
-        ${r.status==='已確認'?`<button class="primary" onclick="quickStatus('${r.id}','已完成')">✅ 諮詢已做完</button>`:''}
+        ${r.status==='已確認'?(()=>{ const t=new Date(r.datetime); const past = !isNaN(t) && t.getTime() <= Date.now();
+          return past
+            ? `<button class="primary" onclick="quickStatus('${r.id}','已完成')" style="background:#FFF4E5; border-color:#E8B96A; color:#9A5B00;">👉 結案：點我標示諮詢完成</button>`
+            : `<button onclick="quickStatus('${r.id}','已完成')" style="color:#999;">諮詢結束後再按：結案</button>`; })():''}
         ${r.status==='已完成'?`<button onclick="openFollowupForm('${r.id}')">📅 安排下一次</button>`:''}
         ${r.status==='已確認'?`<button class="danger" onclick="quickStatus('${r.id}','無故爽約')">標記無故爽約</button>`:''}
         ${r.status==='已確認'?`<button onclick="quickStatus('${r.id}','臨時取消')">標記臨時取消</button>`:''}
