@@ -893,7 +893,7 @@ function getLinkParam(name){
     <div class="admin-section active" id="tab-dashboard">
       <div class="stat-grid" id="statGrid"></div>
       <div class="panel">
-        <h3>近期待處理預約</h3>
+        <h3>📌 現在要處理的事</h3>
         <div id="upcomingList"></div>
       </div>
     </div>
@@ -1981,7 +1981,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-11-30-138';
+const SITE_VERSION = 'v2026-11-30-139';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3446,30 +3446,47 @@ function fmtDt(dt){ const d=new Date(dt); return isNaN(d)?dt:d.toLocaleString('z
 ============================================================ */
 function renderDashboard(){
   const now=new Date();
-  const startOfMonth=new Date(now.getFullYear(),now.getMonth(),1).getTime();
-  const startOfWeek=new Date(now); startOfWeek.setDate(now.getDate()-now.getDay()); startOfWeek.setHours(0,0,0,0);
-  const todayStr=now.toISOString().slice(0,10);
-  const inMonth=records.filter(r=>new Date(r.datetime).getTime()>=startOfMonth);
-  const pending=records.filter(r=>r.status==='待確認');
-  const today=records.filter(r=>(r.datetime||'').slice(0,10)===todayStr);
-  const week=records.filter(r=>new Date(r.datetime).getTime()>=startOfWeek.getTime());
-  const done=records.filter(r=>r.status==='已完成');
-  const revenue=inMonth.filter(r=>r.status!=='已取消').reduce((s,r)=>s+Number(r.price||0),0);
-  const stats=[
-    {label:'本月預約數', num:inMonth.length},
-    {label:'待確認', num:pending.length},
-    {label:'今日預約', num:today.length},
-    {label:'本週預約', num:week.length},
-    {label:'已完成', num:done.length},
-    {label:'本月預估營收', num:'NT$'+revenue.toLocaleString(), gold:true}
-  ];
-  document.getElementById('statGrid').innerHTML = stats.map(s=>`<div class="stat-card ${s.gold?'gold':''}"><div class="num">${s.num}</div><div class="lab">${s.label}</div></div>`).join('');
-  const upcoming = records.filter(r=>r.status==='待確認'||r.status==='已確認').sort(sortPendingFirst).slice(0,6);
-  document.getElementById('upcomingList').innerHTML = upcoming.length ? upcoming.map(r=>`
-    <div style="display:flex; justify-content:space-between; align-items:center; padding:9px 0; border-bottom:1px dashed #F0E8D8; font-size:15.5px;">
-      <div><b>${esc(r.name)}</b> · ${esc(r.serviceName)}<div style="font-size:14.5px; color:#999;">${fmtDt(r.datetime)}</div></div>
-      <span class="badge ${STATUS_CLASS[r.status]}">${r.status}</span>
-    </div>`).join('') : `<p style="font-size:15px; color:#999;">目前沒有待處理的預約</p>`;
+  const ym=now.getFullYear()*12+now.getMonth();
+  const ymOf=r=>{ const t=new Date(r.datetime); return isNaN(t)?-1:t.getFullYear()*12+t.getMonth(); };
+  const mon=records.filter(r=>ymOf(r)===ym);
+  const sum=st=>mon.filter(r=>r.status===st).reduce((a,r)=>a+Number(r.price||0),0);
+  const got=sum('已完成'), will=sum('已確認'), wait=sum('待確認');
+  const nt=n=>'NT$'+n.toLocaleString();
+  const cnt=st=>mon.filter(r=>r.status===st).length;
+  document.getElementById('statGrid').innerHTML =
+    `<div class="stat-card gold" style="grid-column:1/-1;"><div class="num">${nt(got+will+wait)}</div><div class="lab">本月預估營收（已完成＋已確認＋待確認；取消、爽約不算）</div></div>`+
+    `<div class="stat-card"><div class="num">${nt(got)}</div><div class="lab">✅ 已收入（已完成 ${cnt('已完成')} 筆）</div></div>`+
+    `<div class="stat-card"><div class="num">${nt(will)}</div><div class="lab">🗓️ 預計會收（已確認 ${cnt('已確認')} 筆）</div></div>`+
+    `<div class="stat-card"><div class="num">${nt(wait)}</div><div class="lab">⏳ 還沒確定（待確認 ${cnt('待確認')} 筆）</div></div>`;
+  // 要處理的事：待確認 → 諮詢時間已過還沒結案（附報告書／桌布進度）→ 今天的預約
+  const todayStr=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+  const item=(r,tags,bg)=>`<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 0; border-bottom:1px dashed #F0E8D8; font-size:15.5px;">
+      <div><b>${esc(r.name)}</b> · ${esc((r.serviceName||'').split(' - ')[0])}<div style="font-size:14px; color:#999;">${fmtDt(r.datetime)}</div><div style="font-size:13.5px; margin-top:3px; color:#9A5B00;">${tags}</div></div>
+      <span class="badge ${STATUS_CLASS[r.status]}">${r.status}</span></div>`;
+  const head=t=>`<div style="font-size:14.5px; font-weight:700; color:var(--brown); margin:14px 0 2px;">${t}</div>`;
+  const pend=records.filter(r=>r.status==='待確認').sort((a,b)=>new Date(a.datetime)-new Date(b.datetime));
+  const over=records.filter(r=>r.status==='已確認' && !isNaN(new Date(r.datetime)) && new Date(r.datetime).getTime()<=now.getTime()).sort((a,b)=>new Date(a.datetime)-new Date(b.datetime));
+  const todayList=records.filter(r=>(r.status==='已確認') && (r.datetime||'').slice(0,10)===todayStr && !over.includes(r)).sort((a,b)=>new Date(a.datetime)-new Date(b.datetime));
+  let html='';
+  if(pend.length) html+=head('💬 待確認（要你回覆）')+pend.map(r=>item(r,'請確認時間／金額後按「確認預約」')).join('');
+  if(over.length) html+=head('🕘 諮詢時間已過，還沒結案')+over.map(r=>{
+    const rep=reports.find(x=>x.bookingCode===r.code);
+    const repTag = !rep ? '📝 報告書：還沒填' : (rep.isDraft ? '📝 報告書：草稿未完成' : '📝 報告書：已完成');
+    const wpTag = r.wpDone ? '🖼️ 桌布：已做好' : '🖼️ 桌布：還沒做';
+    return item(r, repTag+'　'+wpTag+'<br>都好了就到「預約清單」按結案');
+  }).join('');
+  if(todayList.length) html+=head('📅 今天稍後的預約')+todayList.map(r=>item(r,'')).join('');
+  document.getElementById('upcomingList').innerHTML = html || `<p style="font-size:15px; color:#999;">目前沒有需要處理的事 🎉</p>`;
+}
+function toggleWpDone(id){
+  const r=records.find(x=>x.id===id); if(!r) return;
+  const nv = r.wpDone ? '' : '是';
+  r.wpDone = nv; saveRecords(records); try{ renderList(); renderDashboard(); }catch(e){}
+  toast(nv ? '已記錄：桌布做好了 🖼️' : '已改回：桌布還沒做');
+  if(!webhookUrl||!r.code) return;
+  fetch(webhookUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify({type:'setWpDone',password:sessionStorage.getItem('rt_admin_pw')||'',code:r.code,done:!!nv})
+  }).then(x=>x.json()).then(d=>{ if(!(d&&d.ok)) toast('雲端沒記到（請更新 Code.gs 後再試）'); }).catch(()=>toast('雲端沒記到（網路問題）'));
 }
 
 /* ============================================================
@@ -3539,6 +3556,9 @@ function renderList(){
           const label = !rep ? '📝 填寫報告書' : (rep.isDraft ? '📝 補完草稿' : '📝 編輯報告書');
           let html = `<button onclick="openReportForm('${r.id}')">${label}</button>`;
           if(rep) html += `<button onclick="openReportCard('${r.id}')">🪧 查看／發送</button>`;
+          if(r.status==='已確認'||r.status==='已完成') html += r.wpDone
+            ? `<button onclick="toggleWpDone('${r.id}')" style="background:#EEF7E8; border-color:#9CC27E; color:#4C7A2E;">🖼️ 桌布已做好 ✓（點一下取消）</button>`
+            : `<button onclick="toggleWpDone('${r.id}')">🖼️ 桌布做好了（點我記錄）</button>`;
           return html; })()}
         ${(r.status==='待確認' && Number(r.price)>0 && r.lineUserId)?`<button onclick="sendPaymentInfoToCustomer('${r.id}')" style="background:#FFF4E5; border-color:#E8B96A; color:#9A5B00;">💬 傳送應付金額給客戶</button>`:''}
         ${(r.status==='待確認' && Number(r.price)>0)?`<button onclick="copyVerifyMsg('${r.id}')">📋 複製核對訊息</button>`:''}
@@ -3826,6 +3846,7 @@ async function syncReportsFromCloud(){
     const data = await res.json();
     if(data && data.ok && data.reports){
       reports = data.reports;
+      try{ renderDashboard(); }catch(e){}
       if(document.getElementById('tab-list')?.classList.contains('active')) renderList();
     }
   }catch(err){ console.warn('同步報告書清單失敗', err); }
