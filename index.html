@@ -1981,7 +1981,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-11-30-137';
+const SITE_VERSION = 'v2026-11-30-138';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3530,7 +3530,7 @@ function renderList(){
         ${r.status==='已確認'?(()=>{ const t=new Date(r.datetime); const past = !isNaN(t) && t.getTime() <= Date.now();
           return past
             ? `<button class="primary" onclick="quickStatus('${r.id}','已完成')" style="background:#FFF4E5; border-color:#E8B96A; color:#9A5B00;">👉 結案：點我標示諮詢完成</button>`
-            : `<button onclick="quickStatus('${r.id}','已完成')" style="color:#999;">諮詢結束後再按：結案</button>`; })():''}
+            : `<button onclick="quickStatus('${r.id}','已完成')" style="color:#999;">報告書填完再按：結案</button>`; })():''}
         ${r.status==='已完成'?`<button onclick="openFollowupForm('${r.id}')">📅 安排下一次</button>`:''}
         ${r.status==='已確認'?`<button class="danger" onclick="quickStatus('${r.id}','無故爽約')">標記無故爽約</button>`:''}
         ${r.status==='已確認'?`<button onclick="quickStatus('${r.id}','臨時取消')">標記臨時取消</button>`:''}
