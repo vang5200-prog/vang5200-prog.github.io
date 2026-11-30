@@ -537,7 +537,11 @@ body.admin-mode #adminView{ display:block; }
 
 .modal-overlay{ position:fixed; inset:0; background:rgba(44,44,44,0.4); display:none; align-items:center; justify-content:center; z-index:100; padding:16px; }
 .modal-overlay.open{ display:flex; }
-.modal{ background:#fff; border-radius:16px; width:100%; max-width:520px; max-height:86vh; overflow-y:auto; padding:22px; }
+.modal{ background:#fff; border-radius:16px; width:100%; max-width:520px; max-height:86vh; overflow-y:auto; padding:22px; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+/* 手機（iPhone）捲動順暢：視窗打開時鎖住背後的網頁不跟著動；自動長高的輸入框不要自己再捲動（會吃掉手指滑動）；報告卡片手機上不畫陰影，減少重繪 */
+body.modal-lock{ overflow:hidden; }
+#reportModalFields textarea{ overflow-y:hidden; resize:none; touch-action:manipulation; }
+@media (max-width:700px){ .rpt-card{ box-shadow:none !important; } #reportCardEl{ contain:layout paint; } }
 .modal-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
 .modal-head h3{ margin:0; font-size:17px; color:var(--brown); }
 .modal-close{ font-size:20px; color:#999; background:none; border:none; cursor:pointer; padding:4px; }
@@ -973,21 +977,21 @@ function getLinkParam(name){
 
           <div style="margin-top:20px; padding-top:16px; border-top:1px dashed #EADFC8;">
             <h3 style="margin-bottom:8px;">手動封鎖整天</h3>
-            <div id="blockedDatesList"></div>
-            <div class="admin-field-grid" style="margin-top:10px;">
+            <div class="admin-field-grid">
               <div class="field full"><label>選擇日期</label><input id="newBlockedDate" type="date"></div>
             </div>
-            <button class="btn btn-outline" style="margin:10px 0 0; width:auto; padding:9px 16px; font-size:15px;" onclick="addBlockedDate()">＋ 封鎖這一天</button>
+            <button class="btn btn-outline" style="margin:10px 0 12px; width:auto; padding:9px 16px; font-size:15px;" onclick="addBlockedDate()">＋ 封鎖這一天</button>
+            <div id="blockedDatesList"></div>
           </div>
 
           <div style="margin-top:20px; padding-top:16px; border-top:1px dashed #EADFC8;">
             <h3 style="margin-bottom:8px;">手動封鎖單一時段</h3>
-            <div id="blockedSlotsList"></div>
-            <div class="admin-field-grid" style="margin-top:10px;">
+            <div class="admin-field-grid">
               <div class="field"><label>日期</label><input id="newBlockedSlotDate" type="date"></div>
               <div class="field"><label>時段</label><select id="newBlockedSlotHour"></select></div>
             </div>
-            <button class="btn btn-outline" style="margin:10px 0 0; width:auto; padding:9px 16px; font-size:15px;" onclick="addBlockedSlot()">＋ 封鎖這個時段</button>
+            <button class="btn btn-outline" style="margin:10px 0 12px; width:auto; padding:9px 16px; font-size:15px;" onclick="addBlockedSlot()">＋ 封鎖這個時段</button>
+            <div id="blockedSlotsList"></div>
           </div>
         </div>
       </div>
@@ -1977,7 +1981,16 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-11-29-133';
+const SITE_VERSION = 'v2026-11-30-136';
+(function(){
+  function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
+  function start(){
+    sync();
+    const mo = new MutationObserver(sync);
+    document.querySelectorAll('.modal-overlay').forEach(el=>mo.observe(el,{attributes:true,attributeFilter:['class']}));
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start); else start();
+})();
 let cloudStatus = '尚未讀取';
 let serviceDeepLinkDone = false;
 function findServiceByDeepLink(key){
@@ -3507,12 +3520,12 @@ function renderList(){
       ${(!r.lineUserId && (r.status==='待確認'||r.status==='已確認') && r.code)?`<div style="margin:4px 0 8px;"><button onclick="openBindLine('${r.id}')" style="font-family:inherit; cursor:pointer; border:1.5px solid #E8B96A; background:#FFF4E5; color:#9A5B00; font-size:14px; font-weight:700; padding:6px 14px; border-radius:999px;">🔗 手動綁定 LINE（不用客戶再傳代碼）</button></div>`:''}
       ${r.vip?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">⭐ 已套用特殊折扣 ${esc(r.vip)}</div>`:''}
       ${r.oldClient?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">🏷️ 已套用老客戶 999 回訪 9 折</div>`:''}
-      ${r.proxyBooker?`<div class="rec-note">👥 代訂人：${esc(r.proxyBooker)}${r.status==='已完成'?'（已完成，95折券已處理）':'（標記完成後，系統會發 95 折券給代訂人）'}</div>`:''}
+      ${r.proxyBooker?`<div class="rec-note">👥 代訂人：${esc(r.proxyBooker)}${r.status==='已完成'?'（已完成，95折券已處理）':'（按「✅ 諮詢已做完」後，系統會發 95 折券給代訂人）'}</div>`:''}
       ${r.adminNote?`<div class="rec-note" style="background:#F3F0FF;color:#5B4B9A;">📝 備註：${esc(r.adminNote)}</div>`:''}
-      ${r.referrer?`<div class="rec-note">🤝 介紹人：${esc(r.referrer)}${r.status==='已完成'?'（已完成，95折券已處理）':'（標記完成後，系統會發 95 折券給介紹人）'}</div>`:''}
+      ${r.referrer?`<div class="rec-note">🤝 介紹人：${esc(r.referrer)}${r.status==='已完成'?'（已完成，95折券已處理）':'（按「✅ 諮詢已做完」後，系統會發 95 折券給介紹人）'}</div>`:''}
       <div class="rec-actions">
         ${r.status==='待確認'?`<button class="primary" onclick="quickStatus('${r.id}','已確認')">確認預約</button>`:''}
-        ${r.status==='已確認'?`<button class="primary" onclick="quickStatus('${r.id}','已完成')">標記完成</button>`:''}
+        ${r.status==='已確認'?`<button class="primary" onclick="quickStatus('${r.id}','已完成')">✅ 諮詢已做完</button>`:''}
         ${r.status==='已完成'?`<button onclick="openFollowupForm('${r.id}')">📅 安排下一次</button>`:''}
         ${r.status==='已確認'?`<button class="danger" onclick="quickStatus('${r.id}','無故爽約')">標記無故爽約</button>`:''}
         ${r.status==='已確認'?`<button onclick="quickStatus('${r.id}','臨時取消')">標記臨時取消</button>`:''}
@@ -3633,6 +3646,14 @@ function quickStatus(id,status){
       }
     });
     return;
+  }
+  if(status==='已完成'){
+    const sideFx=[];
+    if(r.referrer) sideFx.push('・發一張 95 折優惠券給介紹人（'+r.referrer+'），並用LINE／Email通知對方');
+    if(r.proxyBooker) sideFx.push('・發一張 95 折優惠券給代訂人（'+r.proxyBooker+'）');
+    if(/(\d+)\s*次/.test(r.serviceName||'') && Number((r.serviceName.match(/(\d+)\s*次/)||[])[1])>=2) sideFx.push('・用LINE通知客戶「第幾次完成、請安排下一次」');
+    const fx = sideFx.length ? ('\n\n按下去後系統會「自動寄出，無法收回」：\n'+sideFx.join('\n')) : '\n\n（這筆沒有介紹人／代訂人／包套，不會發出任何通知）';
+    if(!confirm('確認「'+(r.name||'')+'」的諮詢已經做完了嗎？'+fx)) return;
   }
   r.status=status; saveRecords(records); renderList(); renderDashboard();
   updateStatusRemote(r.code, status);
@@ -4687,13 +4708,13 @@ function stripAllGradientsForCapture(rootEl){
    常說的canvas「汙染」問題）。這個函式在toBlob失敗時，額外多試一種方法(toDataURL)，
    並且把canvas實際量出來的寬高、還有失敗當下的詳細原因都印在Console，
    這樣才能真正知道是「圖片內容有問題」還是「尺寸有問題」還是「畫面被瀏覽器認為不安全」。 */
-async function canvasToBlobRobust(canvas, label){
+async function canvasToBlobRobust(canvas, label, mime, quality){
   console.warn(label, 'canvas尺寸：', canvas.width, 'x', canvas.height);
-  let blob = await new Promise(resolve=>{ try{ canvas.toBlob(resolve); }catch(e){ console.warn(label, 'toBlob直接丟出錯誤：', e && e.message); resolve(null); } });
+  let blob = await new Promise(resolve=>{ try{ if(mime) canvas.toBlob(resolve, mime, quality); else canvas.toBlob(resolve); }catch(e){ console.warn(label, 'toBlob直接丟出錯誤：', e && e.message); resolve(null); } });
   if(blob) return blob;
   console.warn(label, 'toBlob沒有丟出錯誤但回傳null，改試toDataURL...');
   try{
-    const dataUrl = canvas.toDataURL('image/png');
+    const dataUrl = canvas.toDataURL(mime || 'image/png', quality);
     const res = await fetch(dataUrl);
     blob = await res.blob();
     console.warn(label, 'toDataURL成功，畫面內容OK（代表toBlob這個方法本身有問題，不是畫面被汙染）');
@@ -4722,7 +4743,8 @@ function withOffscreenClone(el, fn){
   document.body.appendChild(wrap);
   return Promise.resolve(fn(clone)).finally(()=>{ wrap.remove(); });
 }
-async function captureReportCardPageBlobs(){
+async function captureReportCardPageBlobs(opts){
+  opts = opts || {};
   // 找到了！「產生圖片」跟「寄送EMAIL」拍出來的內容常常跟畫面上看到的（編輯預覽、正式報告書）
   // 不一樣，真正原因在這裡：reportCardHtml()產生的HTML裡面固定包了一個id="rptCardInner"的容器，
   // 而「填寫報告書」畫面下方的即時預覽（rfLivePreview）跟「報告卡片」正式彈窗（reportCardEl）
@@ -4749,13 +4771,15 @@ async function captureReportCardPageBlobs(){
       // 比原本的失敗更糟，所以拿掉了，改用這個更根本的方式解決）。
       stripAllGradientsForCapture(pageClone);
       try{
-        const canvas = await window.html2canvas(pageClone, {scale:2, backgroundColor:'#ffffff', useCORS:true});
-        blob = await canvasToBlobRobust(canvas, 'page'+(i+1));
+        const canvas = await window.html2canvas(pageClone, {scale:opts.scale||2, backgroundColor:'#ffffff', useCORS:true});
+        blob = await canvasToBlobRobust(canvas, 'page'+(i+1), opts.mime, opts.quality);
+        canvas.width = 1; canvas.height = 1;   // 立刻釋放這張圖佔的記憶體，手機才不會越拍越卡
       }catch(pageErr){
         console.warn('html2canvas failed on page', i+1, pageErr);
       }
     });
     blobs.push(blob);
+    if(opts.onProgress) opts.onProgress(i+1, pages.length);
   }
   return blobs;
 }
@@ -4833,7 +4857,8 @@ async function sendReportCardEmail(){
     // 如果拍照失敗，不會退回「文字排版版本」寄送——因為那個版本的文字是可以被選取、複製、
     // 修改的，等於報告書內容外流成可竄改的文字，跟「所有內文都不得被修改」這個原則矛盾。
     // 所以拍照失敗時直接不寄，請你重新整理頁面、確認「產生圖片」功能正常後再試一次。
-    const blobs = await captureReportCardPageBlobs();
+    // 寄信用「較輕的JPG」（約為原本PNG的 1/5～1/10 大小），手機才不會拍很久、上傳到一半卡住；畫面看起來幾乎一樣
+    const blobs = await captureReportCardPageBlobs({scale:1.5, mime:'image/jpeg', quality:0.85, onProgress:(i,n)=>{ btn.innerHTML='整理圖片 '+i+'/'+n+'...'; }});
     const allOk = blobs.length>0 && blobs.every(b=>!!b);
     if(!allOk){
       toast('圖片產生失敗，為了避免報告書用「可複製文字」的方式寄出，這次先不寄送。請重新整理頁面後再試一次');
@@ -4841,11 +4866,15 @@ async function sendReportCardEmail(){
     }
     const pageImages = [];
     for(const b of blobs){ pageImages.push(await blobToBase64(b)); }
+    const mb = (pageImages.reduce((s,x)=>s+x.length,0)/1048576).toFixed(1);
+    btn.innerHTML='上傳中（'+mb+'MB），請稍候...';
     const payload = { type:'sendReportEmail', password: sessionStorage.getItem('rt_admin_pw')||'', email, subject, body, pageImages, code: rec.code||'' };
-    const res = await fetch(webhookUrl, {
-      method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body: JSON.stringify(payload)
-    });
+    const ctl = new AbortController();
+    const tm = setTimeout(()=>ctl.abort(), 150000);   // 最多等 2.5 分鐘，不會永遠卡在「寄送中」
+    let res;
+    try{
+      res = await fetch(webhookUrl, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(payload), signal: ctl.signal });
+    } finally { clearTimeout(tm); }
     const data = await res.json();
     if(data && data.ok){
       toast('已成功寄出Email給客戶（圖片版，跟畫面一模一樣）🎉');
@@ -4854,7 +4883,10 @@ async function sendReportCardEmail(){
     } else {
       toast('寄送失敗：' + ((data&&data.error)||'請稍後再試，或改用「複製文字」自行傳送'));
     }
-  }catch(err){ toast('寄送失敗，請檢查網路連線'); }
+  }catch(err){
+    if(err && err.name==='AbortError') toast('等太久沒有回應，這封信不確定有沒有寄出。請先到你的 Gmail「寄件備份」看有沒有這封，沒有再重寄一次');
+    else toast('寄送失敗，請檢查網路連線');
+  }
   finally{ btn.disabled=false; btn.innerHTML=originalHtml; }
 }
 
@@ -5414,11 +5446,17 @@ function renderAvailabilitySettings(){
   document.getElementById('availBuffer').value = availability.bufferMinutes ?? 15;
   document.getElementById('availCapacity').value = availability.dailyCapacity;
 
-  document.getElementById('blockedDatesList').innerHTML = availability.blockedDates.length ? availability.blockedDates.map(d=>`
+  /* 排序：今天以後的，離今天最近的排最上面；已經過去的（本月內）排在下面，越近越前 */
+  const _t = new Date(); const todayStr = _t.getFullYear()+'-'+String(_t.getMonth()+1).padStart(2,'0')+'-'+String(_t.getDate()).padStart(2,'0');
+  const nearFirst = (a,b)=>{ const fa=String(a).slice(0,10)>=todayStr, fb=String(b).slice(0,10)>=todayStr;
+    if(fa!==fb) return fa?-1:1; const x=String(a), y=String(b); return fa ? (x<y?-1:x>y?1:0) : (x<y?1:x>y?-1:0); };
+  const sortedDates = availability.blockedDates.slice().sort(nearFirst);
+  const sortedSlots = availability.blockedSlots.slice().sort(nearFirst);
+  document.getElementById('blockedDatesList').innerHTML = sortedDates.length ? sortedDates.map(d=>`
     <div class="settings-item"><div><b>${esc(d)}</b></div><button onclick="removeBlockedDate('${d}')">解除</button></div>
   `).join('') : `<p style="font-size:14.5px; color:#999;">目前沒有封鎖任何一天</p>`;
 
-  document.getElementById('blockedSlotsList').innerHTML = availability.blockedSlots.length ? availability.blockedSlots.map(s=>`
+  document.getElementById('blockedSlotsList').innerHTML = sortedSlots.length ? sortedSlots.map(s=>`
     <div class="settings-item"><div><b>${esc(s.replace('|',' '))}</b></div><button onclick="removeBlockedSlot('${s}')">解除</button></div>
   `).join('') : `<p style="font-size:14.5px; color:#999;">目前沒有封鎖任何單一時段</p>`;
 
