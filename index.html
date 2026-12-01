@@ -1981,7 +1981,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-11-30-139';
+const SITE_VERSION = 'v2026-12-01-142';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3410,7 +3410,7 @@ async function loadOldClients(){
     const r=await ocCall({type:'listOldClients'});
     if(!r||!r.ok){ box.textContent='讀取失敗，請稍後再試'; return; }
     if(!r.list.length){ box.innerHTML='<span style="color:#999;">目前名單是空的</span>'; return; }
-    box.innerHTML = '<div style="color:#999; margin-bottom:6px;">共 '+r.list.length+' 位（✅ 代表已使用過 9 折）</div>' + r.list.map(x=>`<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:1px solid #eee; padding:6px 0;"><span>${x.usedCode?'✅ ':''}${esc(x.name||'（未填姓名）')}｜${esc(x.email)}</span><button class="btn btn-outline" style="margin:0; width:auto; padding:4px 10px; font-size:13px;" onclick="deleteOldClient('${esc(x.email)}')">刪除</button></div>`).join('');
+    box.innerHTML = '<div style="color:#999; margin-bottom:6px;">共 '+r.list.length+' 位（✅ 代表已使用過 9 折）</div>' + r.list.map(x=>`<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:1px solid #eee; padding:6px 0;"><span>${x.usedCode?'✅ ':''}${esc(x.name||'（未填姓名）')}｜${esc(x.email)}</span><span style="display:flex; gap:6px; flex-shrink:0;"><button class="btn btn-outline" style="margin:0; width:auto; padding:4px 10px; font-size:13px;" onclick="editOldClient('${esc(x.email)}','${esc(x.name||'')}')">編輯</button><button class="btn btn-outline" style="margin:0; width:auto; padding:4px 10px; font-size:13px;" onclick="toggleOldClientUsed('${esc(x.email)}',${x.usedCode?'false':'true'})">${x.usedCode?'改回未用':'標為已用'}</button><button class="btn btn-outline" style="margin:0; width:auto; padding:4px 10px; font-size:13px;" onclick="deleteOldClient('${esc(x.email)}')">刪除</button></span></div>`).join('');
   }catch(e){ box.textContent='讀取失敗，請檢查網路'; }
 }
 async function addOldClients(){
@@ -3426,6 +3426,17 @@ async function addOldClients(){
     if(r&&r.ok){ toast('已加入 '+r.added+' 位'+(r.duplicate?'，'+r.duplicate+' 位已在名單':'')+(r.bad&&r.bad.length?'，Email 格式不對：'+r.bad.join('、'):'')); document.getElementById('oc_input').value=''; loadOldClients(); }
     else toast('加入失敗，請稍後再試');
   }catch(e){ toast('加入失敗，請檢查網路'); }
+}
+async function editOldClient(email,name){
+  const nn=prompt('姓名（可留空）：', name||''); if(nn===null) return;
+  const ne=prompt('Email（不改就直接按確定）：', email); if(ne===null) return;
+  try{ const r=await ocCall({type:'updateOldClient', email, name:nn, newEmail:ne});
+    if(r&&r.ok){ toast('已更新'); loadOldClients(); }
+    else toast(r&&r.error==='bad_email'?'Email 格式不對':(r&&r.error==='duplicate'?'這個 Email 已經在名單裡':'更新失敗'));
+  }catch(e){ toast('更新失敗，請檢查網路'); }
+}
+async function toggleOldClientUsed(email,used){
+  try{ const r=await ocCall({type:'updateOldClient', email, used}); if(r&&r.ok){ toast(used?'已標記為已使用過 9 折':'已改回未使用'); loadOldClients(); } else toast('更新失敗'); }catch(e){ toast('更新失敗，請檢查網路'); }
 }
 async function deleteOldClient(email){
   if(!confirm('確定要從名單刪除 '+email+' 嗎？')) return;
@@ -3455,9 +3466,14 @@ function renderDashboard(){
   const cnt=st=>mon.filter(r=>r.status===st).length;
   document.getElementById('statGrid').innerHTML =
     `<div class="stat-card gold" style="grid-column:1/-1;"><div class="num">${nt(got+will+wait)}</div><div class="lab">本月預估營收（已完成＋已確認＋待確認；取消、爽約不算）</div></div>`+
-    `<div class="stat-card"><div class="num">${nt(got)}</div><div class="lab">✅ 已收入（已完成 ${cnt('已完成')} 筆）</div></div>`+
-    `<div class="stat-card"><div class="num">${nt(will)}</div><div class="lab">🗓️ 預計會收（已確認 ${cnt('已確認')} 筆）</div></div>`+
-    `<div class="stat-card"><div class="num">${nt(wait)}</div><div class="lab">⏳ 還沒確定（待確認 ${cnt('待確認')} 筆）</div></div>`;
+    `<div class="stat-card"><div class="num">${nt(got)}</div><div class="lab">✅ 已完成諮詢（${cnt('已完成')} 筆）</div></div>`+
+    `<div class="stat-card"><div class="num">${nt(will)}</div><div class="lab">💰 已入帳、還沒做完諮詢（已確認 ${cnt('已確認')} 筆）</div></div>`+
+    `<div class="stat-card"><div class="num">${nt(wait)}</div><div class="lab">⏳ 還沒入帳（待確認 ${cnt('待確認')} 筆）</div></div>`+
+    (()=>{ const prev=records.filter(r=>ymOf(r)===ym-1 && ['已完成','已確認','待確認'].includes(r.status));
+      const pv=prev.reduce((x,r)=>x+Number(r.price||0),0), cur=got+will+wait, diff=cur-pv;
+      const pct = pv>0 ? Math.round(Math.abs(diff)/pv*100)+'%' : '';
+      const cmp = diff===0 ? '和本月一樣' : ('本月比上月 '+(diff>0?'<b style="color:#4C7A2E;">▲ 多 ':'<b style="color:#B0524A;">▼ 少 ')+nt(Math.abs(diff))+(pct?'（'+pct+'）':'')+'</b>');
+      return `<div class="stat-card"><div class="num">${nt(pv)}</div><div class="lab">📊 上個月營收（${prev.length} 筆）<br>${cmp}</div></div>`; })();
   // 要處理的事：待確認 → 諮詢時間已過還沒結案（附報告書／桌布進度）→ 今天的預約
   const todayStr=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
   const item=(r,tags,bg)=>`<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 0; border-bottom:1px dashed #F0E8D8; font-size:15.5px;">
