@@ -773,6 +773,10 @@ function getLinkParam(name){
   <div id="serviceCardsWrap"></div>
   <div id="addonCardWrap"></div>
   <p id="serviceDisclaimerWrap" style="font-size:12.5px; color:#999; line-height:1.8; text-align:left; margin:18px 4px 0; opacity:.85;"></p>
+  <div id="campaignSection" style="display:none;">
+    <h2>限時限額活動</h2>
+    <div id="campaignCardsWrap"></div>
+  </div>
 
   <!-- 立即預約按鈕：捲動到下方預約表單 -->
   <button class="btn" style="margin-top:32px;" onclick="scrollToBooking()">線上預約諮詢</button>
@@ -955,6 +959,7 @@ function getLinkParam(name){
         <button data-subtab="frontend" onclick="switchSettingsSubTab('frontend')">後台設定</button>
         <button data-subtab="line" onclick="switchSettingsSubTab('line')">官方LINE設定</button>
         <button data-subtab="vip" onclick="switchSettingsSubTab('vip')">特殊折扣（含老客戶999）</button>
+        <button data-subtab="campaign" onclick="switchSettingsSubTab('campaign')">🎁 限時限額活動</button>
       </div>
 
       <!-- ========== 開放預約時間：獨立一頁，開放星期／時段／緩衝／手動封鎖 ========== -->
@@ -1158,6 +1163,14 @@ function getLinkParam(name){
       </div>
 
       <!-- ========== 報告書設定：卡片品牌文字／AI整理重點金鑰說明 ========== -->
+      <div class="settings-subsection" id="settings-campaign" style="display:none;">
+        <div class="panel">
+          <h3>🎁 限時限額活動（免費名額）</h3>
+          <p style="font-size:14.5px; color:#999; line-height:1.7; margin-bottom:12px;">在這裡新增活動、設定限額、發放優惠碼。報名人數達到限額會自動變「已額滿」，你也可以手動按「名額已滿」；活動結束後前台會顯示「已結束」。優惠碼一組只能一個人用一次，用掉它的預約被取消，碼會自動恢復。</p>
+          <div id="campaignAdminBox"><p style="color:#999;">讀取中…</p></div>
+        </div>
+      </div>
+
       <div class="settings-subsection" id="settings-vip" style="display:none;">
         <div class="panel">
           <h3>⭐ 特殊折扣客戶（每次預約都自動打折）</h3>
@@ -1742,6 +1755,7 @@ async function pullRemoteSettings(){
       if(!isAdmin) resetPublicForm();
       if(isAdmin && document.getElementById('tab-settings').classList.contains('active')) renderSettings();
     }
+    refreshCampaignStates();
     applyServiceDeepLink();
   }catch(err){ cloudStatus = '失敗：' + (err && err.message ? err.message : err); console.warn('讀取雲端設定失敗，暫時使用本機資料', err); applyServiceDeepLink(); }
 }
@@ -1786,7 +1800,74 @@ let editingReportId = null; // 目前正在編輯報告書的那筆「預約」i
 ============================================================ */
 /* 客戶看得到的服務項目：後台把某項目設為「暫時隱藏」後，前台（卡片、預約下拉選單、連結）都不會出現，
    但資料完整保留，之後取消隱藏就恢復原樣。後台的設定清單、手動新增預約仍然看得到全部項目。 */
-function visibleServices(){ return services.filter(s=>!s.hidden); }
+function visibleServices(){ return services.filter(s=>!s.hidden && !s.isCampaign); }
+/* ===== 限時限額活動（免費名額）=====
+   活動資料存在 services 裡（isCampaign:true），一般服務卡片／下拉選單不會出現它；
+   前台最下方另外顯示「限時限額活動」區塊。優惠碼不在前台，只存在雲端試算表。 */
+let campaignStates = {};   // 後端算出的狀態：{活動id:'open'|'full'|'ended'}
+/* 活動的「實際預約項目名稱」：名稱本身沒有「OO分鐘」時，自動補上後台設定的時長，系統才算得出佔用時段 */
+function campaignFullName(svc){
+  if(!svc || !svc.isCampaign) return svc ? svc.name : '';
+  return /\d+\s*分鐘/.test(svc.name) ? svc.name : (svc.name + '（' + (Number(svc.campaignMinutes)||45) + '分鐘）');
+}
+function campaignList(){ return services.filter(s=>s.isCampaign && !s.hidden); }
+function campaignStateOf(s){
+  const manual = s.campaignState || 'open';
+  if(manual==='ended') return 'ended';
+  if(manual==='full') return 'full';
+  const auto = campaignStates[s.id];
+  if(auto==='ended' || auto==='full') return auto;
+  return 'open';
+}
+function renderCampaignCards(){
+  const sec = document.getElementById('campaignSection'); if(!sec) return;
+  const list = campaignList();
+  sec.style.display = list.length ? 'block' : 'none';
+  document.getElementById('campaignCardsWrap').innerHTML = list.map(s=>{
+    const st = campaignStateOf(s);
+    const btn = st==='open'
+      ? `<button class="btn" style="margin:14px 0 0; width:100%;" onclick="selectServiceAndScroll('${s.id}')">我有優惠碼，立即報名</button><p style="margin:8px 0 0; font-size:14px; color:#999; text-align:center; line-height:1.7;">${esc(s.campaignHint||'還沒有優惠碼？請私訊 Instagram 向我索取')}</p>`
+      : `<div style="margin:14px 0 0; padding:13px; border-radius:14px; background:#F2EEE6; color:#9A917F; font-weight:800; font-size:17px; text-align:center;">${st==='ended'?'已結束':'已額滿'}</div>`;
+    return `<div class="service-card"${st==='open'?'':' style="opacity:.85;"'}>
+      <div class="card-title-row"><span class="card-number">🎁</span><span class="card-title">${esc(s.name)}</span></div>
+      <div class="card-price">免費</div>
+      ${s.subtitle?`<div class="card-subtitle">${esc(s.subtitle)}</div>`:''}
+      <p class="card-desc">${richText(s.desc||'')}</p>
+      ${s.note?`<p class="card-note">${richText(s.note)}</p>`:''}
+      ${st==='open'?`<div style="margin:12px 0 0; padding:12px 14px; border-radius:12px; background:#FFF8E8; border:1px solid #F0DFA8; font-size:14px; line-height:1.8; color:#6b5a1e; white-space:pre-line;">${esc(campaignTermsOf(s))}</div>`:''}
+      ${btn}
+    </div>`;
+  }).join('');
+}
+/* 只重建預約下拉選單的選項（不重置表單），讓狀態晚一點抓到時，選單也跟著更新 */
+function refreshServiceSelectOptions(){
+  const sel = document.getElementById('pf_service'); if(!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = serviceOptionsHTML();
+  if(Array.from(sel.options).some(o=>o.value===cur)) sel.value = cur;
+}
+function serviceOptionsHTML(){
+  let h = visibleServices().map(s=>{ const pl=servicePriceLabel(s); return `<option value="${s.id}">${esc(s.name)}${pl?`（${pl}）`:''}</option>`; }).join('');
+  const camps = campaignList().filter(c=>campaignStateOf(c)==='open');
+  if(camps.length) h += `<optgroup label="限時限額活動">` + camps.map(c=>`<option value="${c.id}">🎁 ${esc(c.name)}（免費・需優惠碼）</option>`).join('') + `</optgroup>`;
+  return h;
+}
+async function refreshCampaignStates(){
+  try{
+    if(!webhookUrl || !services.some(s=>s.isCampaign)){ renderCampaignCards(); return; }
+    const sep = webhookUrl.includes('?') ? '&' : '?';
+    const d = await fetchWebhookJson(webhookUrl + sep + 'action=campaignStatus');
+    if(d && d.states) campaignStates = d.states;
+  }catch(e){ console.warn('讀取活動狀態失敗', e); }
+  renderCampaignCards();
+  if(!isAdmin) refreshServiceSelectOptions();
+}
+function campaignAlert(reason){
+  if(reason==='bad_code') alert('這組優惠碼無法使用，請確認有沒有輸入錯誤。\n\n優惠碼一組只能一個人使用一次，如果有疑問，歡迎私訊我 🙏');
+  else if(reason==='ended') alert('這波活動已經結束囉，謝謝你的關注 🙏');
+  else if(reason==='too_many') alert('輸入錯誤的次數太多了，請稍後再試，或私訊我確認優惠碼 🙏');
+  else alert('很抱歉，這次的名額已額滿 🙏');
+}
 function renderServiceCards(){
   document.getElementById('serviceCardsWrap').innerHTML = visibleServices().map((s,i)=>`
     <div class="service-card" data-sid="${esc(s.id)}" style="cursor:pointer;" onclick="selectServiceAndScroll('${s.id}')">
@@ -1805,6 +1886,7 @@ function renderServiceCards(){
       ${addons.map(a=>`<div class="addon-item" style="cursor:default; display:block;"><div><strong>${esc(a.name)}</strong>｜${a.isFree?'免費':'NT$'+Number(a.price).toLocaleString()}</div>${a.desc?`<div style="font-size:14.5px; color:#888; margin-top:2px;">${esc(a.desc)}</div>`:''}</div>`).join('')}
     </div>` : '';
   document.getElementById('serviceDisclaimerWrap').innerHTML = richText(serviceDisclaimer);
+  renderCampaignCards();
 }
 
 /* ===== 「我怎麼看事情」這類區塊：每一項是獨立卡片（標題＋說明） ===== */
@@ -1981,7 +2063,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-01-142';
+const SITE_VERSION = 'v2026-12-03-145';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -2093,7 +2175,7 @@ function selectServiceAndScroll(id){
 }
 
 function publicFieldsHTML(){
-  const svcOptions = visibleServices().map(s=>{ const pl=servicePriceLabel(s); return `<option value="${s.id}">${esc(s.name)}${pl?`（${pl}）`:''}</option>`; }).join('');
+  const svcOptions = serviceOptionsHTML();
   const methodOptions = methods.map(m=>`<option value="${m}">${m}</option>`).join('');
   const addonChecks = addons.map(a=>`
     <label class="addon-item"><input type="checkbox" class="pf-addon" value="${a.id}" onchange="updatePricePreview(); if(document.getElementById('pf_date').value) loadSlotsForDate();"> ${esc(a.name)}｜${a.isFree?'免費':'NT$'+Number(a.price).toLocaleString()}</label>
@@ -2104,6 +2186,9 @@ function publicFieldsHTML(){
     <div class="field"><label>預約項目 <span class="req">*</span></label>
       <select id="pf_service" onchange="onServiceChange()">${svcOptions}</select>
     </div>
+    <div class="field" id="campaignCodeWrap" style="display:none;"><label>優惠碼 <span class="req">*</span></label><input id="pf_promo" placeholder="請輸入你收到的優惠碼" autocomplete="off" autocapitalize="characters"><div style="font-size:13.5px; color:#999; margin-top:4px; line-height:1.6;">每組優惠碼限一人使用一次。</div>
+      <div id="pf_termsBox" style="margin-top:12px; padding:12px 14px; border-radius:12px; background:#FFF8E8; border:1px solid #F0DFA8; font-size:14px; line-height:1.8; color:#6b5a1e; white-space:pre-line;"></div>
+      <label style="display:flex; align-items:flex-start; gap:8px; margin-top:8px; cursor:pointer; font-size:15px;"><input type="checkbox" id="pf_terms" style="margin-top:5px;"><span>我已閱讀並同意以上兩點 <span class="req">*</span></span></label></div>
     <div class="field" id="tierFieldWrap" style="display:none;"><label>請選擇方案 <span class="req">*</span></label><select id="pf_tier" onchange="updatePricePreview(); updateQuestionField(); checkChakraTierNotice(); checkMultiSessionTierNotice(); if(document.getElementById('pf_date').value) loadSlotsForDate();"></select></div>
     <div class="field full" id="chakraCheckWrap" style="display:none;">
       <label id="chakraCheckLabel">請勾選你想療癒的脈輪 <span class="req">*</span></label>
@@ -2144,7 +2229,7 @@ function publicFieldsHTML(){
     <div class="field"><label>諮詢方式 <span class="req">*</span></label><select id="pf_method">${methodOptions}</select></div>
     <div class="field"><label id="pf_question_label">想諮詢的問題</label><textarea id="pf_question" placeholder="請概述你的問題與目前的狀況"></textarea><div style="font-size:13.5px; color:#999; margin-top:4px; line-height:1.7;">先寫下來，我會在諮詢前先閱讀並感知，把寶貴的時間留在回答問題及互動上。見面當天就能直接回覆你答案，最後還會預留時間幫你做療癒。</div></div>
     <div class="field"><label>其他備註</label><textarea id="pf_other" placeholder="有什麼想先讓我知道的嗎？"></textarea></div>
-    <div class="field"><label>介紹人（選填）</label><input id="pf_referrer" placeholder="朋友介紹的話，請填介紹人的 Email（或 LINE 暱稱）"><div style="font-size:13.5px; color:#999; margin-top:4px; line-height:1.6;">請填介紹人的 Email（填 Email 最準確），方便我向對方道謝。</div></div>
+    <div class="field" id="referrerFieldWrap"><label>介紹人（選填）</label><input id="pf_referrer" placeholder="朋友介紹的話，請填介紹人的 Email（或 LINE 暱稱）"><div style="font-size:13.5px; color:#999; margin-top:4px; line-height:1.6;">請填介紹人的 Email（填 Email 最準確），方便我向對方道謝。</div></div>
   `;
 }
 function resetPublicForm(){
@@ -2594,11 +2679,15 @@ async function onServiceChange(){
   if(svc && svc.isCharity){
     const proceed = await showStyledConfirm(svc.name.split('/')[0].trim(), svc.charityNotice || defaultCharityNotice());
     if(!proceed){
-      sel.value = lastNonCharityServiceId || (services.find(s=>!s.isCharity && !s.hidden)||{}).id || sel.value;
+      sel.value = lastNonCharityServiceId || (services.find(s=>!s.isCharity && !s.isCampaign && !s.hidden)||{}).id || sel.value;
     }
   }
   const finalSvc = services.find(s=>s.id===sel.value);
-  if(finalSvc && !finalSvc.isCharity) lastNonCharityServiceId = finalSvc.id;
+  if(finalSvc && !finalSvc.isCharity && !finalSvc.isCampaign) lastNonCharityServiceId = finalSvc.id;
+  { const isC = !!(finalSvc && finalSvc.isCampaign);
+    const cw = document.getElementById('campaignCodeWrap'); if(cw) cw.style.display = isC ? '' : 'none';
+    if(isC){ const tb = document.getElementById('pf_termsBox'); if(tb) tb.textContent = campaignTermsOf(finalSvc); const tc = document.getElementById('pf_terms'); if(tc) tc.checked = false; }
+    const rw = document.getElementById('referrerFieldWrap'); if(rw) rw.style.display = isC ? 'none' : ''; }
   updateTierField();
   applyCharityAddonConstraint();
   updatePricePreview();
@@ -2669,7 +2758,7 @@ function updatePricePreview(){
   const svc = services.find(s=>s.id===document.getElementById('pf_service').value);
   const sel = currentSelectedAddons();
   const total = (svc?selectedTierPrice(svc):0) + sel.reduce((s,a)=>s+Number(a.price),0);
-  document.getElementById('pricePreview').textContent = (svc && total>0) ? `本次預估費用：NT$ ${total.toLocaleString()}` : '';
+  document.getElementById('pricePreview').textContent = (svc && svc.isCampaign) ? '🎁 免費活動名額，不需要匯款' : ((svc && total>0) ? `本次預估費用：NT$ ${total.toLocaleString()}` : '');
 }
 let selectedSlotHour = null;
 /* 星期日為每週開頭，算出某一天所在那一週的星期日日期字串，用來判斷兩個日期是不是同一週 */
@@ -2722,7 +2811,7 @@ function getSelectedDurationSourceText(){
     const t = tiers[Number(tierEl.value)];
     if(t) return t.label;
   }
-  return svc.name;
+  return svc.isCampaign ? campaignFullName(svc) : svc.name;
 }
 function getTotalDurationMinutes(){
   const base = getDurationMinutes(getSelectedDurationSourceText());
@@ -2837,7 +2926,7 @@ async function loadSlotsForDate(){
           const rSvc = services.find(s=> r.serviceName && r.serviceName.indexOf(s.name)===0);
           if(r.status==='已確認'){ busy.push([start-buf, start+dur+buf]); dailyTotal++; }
           else if(r.status==='待確認'){
-            if(rSvc && rSvc.isCharity) pendingCharity.push([start-buf, start+dur+buf]);
+            if(rSvc && (rSvc.isCharity || rSvc.isCampaign)) pendingCharity.push([start-buf, start+dur+buf]);
             else pending.push([start-buf, start+dur+buf]);
           }
         }
@@ -2921,9 +3010,13 @@ function selectSlot(hh, isPendingSlot){
   const btn = document.getElementById('slotBtn_'+t);
   if(btn) btn.classList.add('selected');
 }
-function generateBookingCode(){
-  const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 避開容易混淆的 O/0、I/1
-  let s=''; for(let i=0;i<6;i++) s+=chars[Math.floor(Math.random()*chars.length)];
+function generateBookingCode(isCampaign){
+  // 避開容易混淆的 O/0、I/1。一般預約代碼不使用 F 開頭；免費活動名額的預約代碼固定以 F 開頭，一眼就能分辨
+  const chars='ABCDEGHJKLMNPQRSTUVWXYZ23456789';
+  const all='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = isCampaign ? 'F' : '';
+  const n = isCampaign ? 5 : 6;
+  for(let i=0;i<n;i++) s+=(isCampaign?all:chars)[Math.floor(Math.random()*(isCampaign?all:chars).length)];
   return s;
 }
 let pendingBooking = null;
@@ -2964,6 +3057,28 @@ async function reviewBooking(){
       }
     }catch(err){ console.warn('資格檢查失敗', err); }
   }
+  let promoCode = '';
+  if(svc && svc.isCampaign){
+    promoCode = (document.getElementById('pf_promo')||{value:''}).value.trim();
+    if(!promoCode){
+      toast('請輸入優惠碼');
+      const pe = document.getElementById('pf_promo'); if(pe){ pe.scrollIntoView({behavior:'smooth', block:'center'}); pe.focus(); }
+      return;
+    }
+    if(!(document.getElementById('pf_terms')||{}).checked){
+      toast('請先勾選同意活動的兩點說明');
+      const te = document.getElementById('pf_terms'); if(te){ te.scrollIntoView({behavior:'smooth', block:'center'}); }
+      return;
+    }
+    if(webhookUrl){
+      try{
+        const sepC = webhookUrl.includes('?') ? '&' : '?';
+        const resC = await fetch(webhookUrl + sepC + 'action=campaignCheck&cid=' + encodeURIComponent(svc.id) + '&code=' + encodeURIComponent(promoCode) + '&email=' + encodeURIComponent(email) + '&uid=' + encodeURIComponent(window.__lineUid||''));
+        const dC = await resC.json();
+        if(dC && dC.ok===false){ campaignAlert(dC.reason); return; }
+      }catch(errC){ console.warn('優惠碼檢查失敗，送出時後端會再檢查一次', errC); }
+    }
+  }
   const datetime = dateStr + 'T' + selectedSlotHour;
   const tierWrap = document.getElementById('tierFieldWrap');
   const tierEl = document.getElementById('pf_tier');
@@ -3002,14 +3117,15 @@ async function reviewBooking(){
 
   pendingBooking = {
     name, email, datetime, serviceId,
-    serviceName: (svc?svc.name:'') + (tierLabel? ' - '+tierLabel : ''),
+    serviceName: (svc?campaignFullName(svc):'') + (tierLabel? ' - '+tierLabel : ''),
     addonNames:sel.map(a=>a.name), price,
     vipBase: vipEligibleBase(svc, tierLabel, basePrice),
     method:document.getElementById('pf_method').value,
     question:document.getElementById('pf_question').value.trim(),
     other:document.getElementById('pf_other').value.trim(),
-    referrer:(document.getElementById('pf_referrer')||{value:''}).value.trim()
+    referrer:(svc && svc.isCampaign) ? '' : (document.getElementById('pf_referrer')||{value:''}).value.trim()
   };
+  if(svc && svc.isCampaign){ pendingBooking.other = ((pendingBooking.other?pendingBooking.other+'\n':'') + '✅ 已同意免費活動條款（影片商用／諮詢後寫感謝回饋）'); pendingBooking.campaignId = svc.id; pendingBooking.promoCode = promoCode; pendingBooking.lineUid = window.__lineUid || ''; }
   showBookingReview(pendingBooking);
 }
 function showBookingReview(b){
@@ -3032,6 +3148,7 @@ function showBookingReview(b){
       <div><b>時間：</b>${esc(dtStr)}</div>
       <div><b>諮詢方式：</b>${esc(b.method)}</div>
       ${b.price>0?`<div id="reviewFeeLine"><b>費用：</b>NT$${Number(b.price).toLocaleString()}</div>`:''}
+      ${b.campaignId?`<div><b>活動：</b>🎁 免費名額（不需要匯款）</div>`:''}
       ${b.question?`<div><b>想諮詢的問題：</b>${esc(b.question)}</div>`:''}
       ${b.other?`<div><b>其他備註：</b>${esc(b.other)}</div>`:''}
       ${b.referrer?`<div><b>介紹人：</b>${esc(b.referrer)}</div>`:''}
@@ -3131,12 +3248,17 @@ async function confirmAndSubmit(confirmPlanChange, confirmSecondBooking){
   if(!pendingBooking) return;
   const btn = document.querySelector('#bookingReviewBox .btn:not(.btn-outline)');
   if(btn){ btn.disabled = true; btn.textContent = '送出中…'; }
-  const rec = { id:uid(), code:generateBookingCode(), status:'待確認', createdAt:Date.now(), ...pendingBooking };
+  const rec = { id:uid(), code:generateBookingCode(!!pendingBooking.campaignId), status:'待確認', createdAt:Date.now(), ...pendingBooking };
   const payload = { ...rec, ...(confirmPlanChange?{confirmPlanChange:true}:{}), ...(confirmSecondBooking?{confirmSecondBooking:true}:{}) };
+  delete rec.promoCode; delete rec.lineUid;   // 優惠碼與LINE編號只送給後端驗證，不存在這支手機的本機紀錄裡
   const result = await notifyWebhook(payload);
   if(result && result.ok===false){
     if(btn){ btn.disabled=false; btn.textContent='確認無誤，送出'; }
-    if(result.error==='charity_weekday_invalid'){
+    if(result.error==='campaign_full'){ campaignAlert('full'); refreshCampaignStates(); }
+    else if(result.error==='campaign_ended' || result.error==='campaign_closed'){ campaignAlert('ended'); refreshCampaignStates(); }
+    else if(result.error==='campaign_bad_code'){ campaignAlert('bad_code'); }
+    else if(result.error==='campaign_slot_taken'){ alert('很抱歉，你選的這個時段剛好被別人預約了，請回上一步重新選擇時段（你的優惠碼不會被扣掉）。'); }
+    else if(result.error==='charity_weekday_invalid'){
       alert('很抱歉，這個名額只能在指定的星期預約，你選的日期不符合，請回上一步重新選擇日期。');
     } else if(result.error==='charity_day_taken'){
       alert('很抱歉，你選的這一天剛好被別人搶先一步登記了（同一天只服務一位），請回上一步重新選擇日期。');
@@ -3235,6 +3357,10 @@ function showConfirm(rec, isDuplicate, isPlanChanged, alreadyLinked){
   } else {
     titleText = '✓ 已收到預約申請';
     introText = '請先加官方LINE好友並傳送下方預約代碼，我會回覆匯款資訊；完成匯款後，這個時段才會正式保留給你。<br>若同一時段有多人登記，將以完成匯款的先後順序為準 🌙<br>【註:❤️善的力量則不需匯款，請加官方LINE好友並傳送下方預約代碼。】';
+    if(rec.campaignId){
+      titleText = '✓ 已收到你的免費名額報名';
+      introText = '🎁 這是免費活動名額，不需要匯款。請加官方LINE好友並傳送下方預約代碼，系統核對後就會直接幫你確認預約，並傳給你注意事項 🌙';
+    }
   }
   const ocWelcome = rec.oldClient ? `<div style="background:#FFF8E8; border:1.5px solid var(--gold-border); border-radius:12px; padding:12px 14px; margin:10px 0; font-size:16.5px; line-height:1.8; color:var(--brown);">🏷️ <b>${esc(rec._ocName||rec.name||'')} 歡迎回來！</b>預約系統全面升級，老客戶回歸享專屬 9 折優惠，下方費用已幫你算好 💛</div>` : '';
   box.innerHTML = `
@@ -3244,7 +3370,7 @@ function showConfirm(rec, isDuplicate, isPlanChanged, alreadyLinked){
       <div><b>姓名：</b>${esc(rec.name)}</div>
       <div><b>項目：</b>${esc(rec.serviceName)}${rec.addonNames.length?'＋'+rec.addonNames.map(esc).join('、'):''}</div>
       <div><b>時間：</b>${esc(dtStr)}</div>
-      <div><b>費用：</b>NT$${Number(rec.price).toLocaleString()}</div>
+      <div><b>費用：</b>${rec.campaignId?'免費名額':'NT$'+Number(rec.price).toLocaleString()}</div>
     </div>
     <div style="background:#FFF8E8; border:1.5px dashed var(--gold-border); border-radius:12px; padding:16px; margin:16px 0; text-align:center;">
       <div style="font-size:16px; color:var(--soft-pink); margin-bottom:6px;">你的預約代碼</div>
@@ -3252,7 +3378,7 @@ function showConfirm(rec, isDuplicate, isPlanChanged, alreadyLinked){
       <div style="font-size:16px; color:#A67C2E; margin-top:8px; line-height:1.7;">加官方LINE好友後，請把這組代碼傳過去，我會立刻協助你完成預約！</div>
       <button class="btn btn-outline" style="margin:10px 0 0; width:auto; padding:8px 18px; font-size:16.5px;" onclick="copyBookingCode('${esc(rec.code)}')">📋 複製代碼</button>
     </div>
-    <a class="btn" href="${esc(lineLink)}" target="_blank" rel="noopener" style="margin:0; width:100%;">💬 加入官方 LINE，完成付款與預約 →</a>
+    <a class="btn" href="${esc(lineLink)}" target="_blank" rel="noopener" style="margin:0; width:100%;">${rec.campaignId?'💬 加入官方 LINE，傳送代碼完成預約 →':'💬 加入官方 LINE，完成付款與預約 →'}</a>
     <button class="btn btn-outline" style="margin:10px 0 0; width:100%;" onclick="downloadIcs('${rec.id}')">📅 下載行事曆提醒</button>
     <button class="btn btn-quiet" style="margin:14px auto 0;" onclick="backToHome()">← 返回首頁</button>
   `;
@@ -3300,6 +3426,202 @@ function switchSettingsSubTab(tab){
   document.getElementById('settings-'+tab).style.display='block';
   document.querySelectorAll('#settingsSubNav button').forEach(b=>b.classList.toggle('active', b.dataset.subtab===tab));
   if(tab==='vip'){ renderVipItems(); loadVip(); loadOldClients(); }
+  if(tab==='campaign') renderCampaignAdmin();
+}
+/* ===== 後台：限時限額活動 ===== */
+let campaignAdminData = { codes:[], participants:[], occupied:{} };
+let campEditId = null;
+async function renderCampaignAdmin(){
+  const box = document.getElementById('campaignAdminBox'); if(!box) return;
+  if(!webhookUrl){ box.innerHTML = '<p style="color:#999;">請先設定雲端網址</p>'; return; }
+  try{
+    const d = await ocCall({type:'campaignAdminList'});
+    if(d && d.ok) campaignAdminData = d;
+    else if(d && d.error==='unauthorized'){ box.innerHTML = '<p style="color:#b25;">登入已失效，請重新整理頁面並重新登入後台。</p>'; return; }
+  }catch(e){ console.warn('讀取活動資料失敗', e); }
+  drawCampaignAdmin();
+}
+function drawCampaignAdmin(){
+  const box = document.getElementById('campaignAdminBox'); if(!box) return;
+  const camps = services.filter(s=>s.isCampaign);
+  const D = campaignAdminData;
+  const stLabel = {open:'🟢 開放中', full:'🟠 已額滿', ended:'⚪ 已結束'};
+  const e = camps.find(c=>c.id===campEditId) || null;
+  const methodChecks = methods.map(m=>`<label style="display:inline-flex; align-items:center; gap:4px; margin-right:12px; font-size:14.5px;"><input type="checkbox" class="camp-method" value="${esc(m)}" ${(!e||!(e.allowedMethods&&e.allowedMethods.length)||e.allowedMethods.includes(m))?'checked':''}> ${esc(m)}</label>`).join('');
+  let html = camps.map(c=>{
+    const occ = D.occupied[c.id]||0;
+    const quota = Number(c.campaignQuota)||0;
+    const eff = (c.campaignState==='ended') ? 'ended' : ((c.campaignState==='full' || (quota>0 && occ>=quota)) ? 'full' : 'open');
+    const codes = D.codes.filter(x=>x.cid===c.id);
+    const ppl = D.participants.filter(x=>x.cid===c.id);
+    return `<div style="border:1.5px solid var(--gold-border); border-radius:14px; padding:14px; margin-bottom:16px; background:#FFFDF8;${c.hidden?' opacity:.6;':''}">
+      <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center;">
+        <div><b style="font-size:17px;">${c.hidden?'🙈 ':''}${esc(c.name)}</b><div style="font-size:14.5px; color:#999; margin-top:2px;">${stLabel[eff]} ・ 已報名 ${occ} / 限額 ${quota||'不限'}${c.campaignBlockUsed?' ・ 用過免費名額的人不能報名這一波':' ・ 用過免費名額的人仍可報名（名單會標示）'}</div></div>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; margin:10px 0;">
+        <button class="camp-btn" onclick="campEdit('${c.id}')">✏️ 編輯</button>
+        ${c.campaignState==='ended'?'':`<button class="camp-btn" onclick="campSetState('${c.id}','${c.campaignState==='full'?'open':'full'}')">${c.campaignState==='full'?'🔓 重新開放':'🚫 名額已滿'}</button>`}
+        <button class="camp-btn" onclick="campSetState('${c.id}','${c.campaignState==='ended'?'open':'ended'}')">${c.campaignState==='ended'?'🔓 重新開放':'🏁 結束這波活動'}</button>
+        <button class="camp-btn" onclick="campToggleHidden('${c.id}')">${c.hidden?'👁 前台恢復顯示':'🙈 前台整個隱藏'}</button>
+        <button class="camp-btn" onclick="campRemove('${c.id}')">刪除活動</button>
+      </div>
+      <div style="font-weight:800; margin:10px 0 4px;">🔑 優惠碼（${codes.filter(x=>!x.used).length} 組可用 / 共 ${codes.length} 組）</div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:6px; font-size:14.5px;">
+        <span>一次產生</span><input id="campGenN_${c.id}" type="number" min="1" max="200" value="30" style="width:70px;"><span>組，前綴（選填）</span><input id="campGenP_${c.id}" placeholder="例如 E12-" style="width:100px;" maxlength="6">
+        <button class="camp-btn" onclick="campGenerate('${c.id}')">🎲 隨機產生</button>
+      </div>
+      <textarea id="campCodes_${c.id}" rows="3" placeholder="一行一組，例如：&#10;LOVE0101&#10;LOVE0102" style="width:100%; box-sizing:border-box;"></textarea>
+      <button class="camp-btn" style="margin-top:6px;" onclick="campAddCodes('${c.id}')">＋ 新增優惠碼</button>
+      <div style="font-size:13.5px; color:#999; margin:8px 0 6px; line-height:1.7;">👆 <b>點一下優惠碼</b>就會複製起來（直接貼到 IG 私訊給對方），並自動標示成「已發出」。顏色：<span style="background:#E8F5E0; border:1px solid #9CC27E; padding:1px 8px; border-radius:8px;">綠＝還沒發</span> <span style="background:#FFF1C7; border:1px solid #E5C14D; padding:1px 8px; border-radius:8px;">黃＝已發出</span> <span style="background:#E4E1DA; border:1px solid #BDB8AC; padding:1px 8px; border-radius:8px; text-decoration:line-through;">灰＝已被報名使用</span></div>
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">${codes.map(x=>{
+        const st = x.used ? 'used' : (x.sent ? 'sent' : 'new');
+        const sty = st==='used' ? 'background:#E4E1DA; border:1.5px solid #BDB8AC; color:#8a8577;' : (st==='sent' ? 'background:#FFF1C7; border:1.5px solid #E5C14D; color:#7a5a00;' : 'background:#E8F5E0; border:1.5px solid #9CC27E; color:#2f5a1a;');
+        return `<div style="${sty} border-radius:12px; padding:8px 10px; font-size:14.5px; min-width:130px;">
+          <div onclick="${st==='used'?'':`campCopyCode('${c.id}','${esc(x.code)}')`}" style="font-weight:800; letter-spacing:1px; font-size:16px; ${st==='used'?'text-decoration:line-through;':'cursor:pointer;'}">${esc(x.code)}</div>
+          <div style="font-size:12.5px; margin-top:2px;">${st==='used'?`✔ 已使用 ${esc(x.usedAt)}<br>${esc(x.usedEmail)}`:(st==='sent'?'已發出':'還沒發')}</div>
+          <div style="display:flex; gap:6px; margin-top:4px; flex-wrap:wrap;">
+            ${st==='sent'?`<a href="javascript:void(0)" onclick="campMarkSent('${c.id}','${esc(x.code)}',false)" style="font-size:12.5px; color:inherit;">取消已發出</a>`:''}
+            ${st==='used'?`<a href="javascript:void(0)" onclick="campReleaseCode('${c.id}','${esc(x.code)}')" style="font-size:12.5px; color:inherit;">恢復可用</a>`:`<a href="javascript:void(0)" onclick="campDeleteCode('${c.id}','${esc(x.code)}')" style="font-size:12.5px; color:inherit;">刪除</a>`}
+          </div>
+        </div>`; }).join('') || '<div style="font-size:14px; color:#999;">還沒有優惠碼</div>'}</div>
+      <div style="font-weight:800; margin:14px 0 4px;">👥 報名名單（${ppl.length}）</div>
+      ${ppl.map(p=>`<div style="padding:6px 0; border-bottom:1px solid #F0E8D8; font-size:14.5px;">${esc(p.name)}｜${esc(p.email)}｜${esc(p.datetime)}｜<b>${esc(p.status)}</b>｜🔑${esc(p.code)}${p.lineLinked?'':' ｜<span style="color:#9A5B00;">還沒傳代碼到LINE</span>'}${p.prevUsed?' ｜<span style="color:#7A4FB5; font-weight:700;">⏳ 以前的活動用過免費名額</span>':''}</div>`).join('') || '<div style="font-size:14px; color:#999;">還沒有人報名</div>'}
+      <div style="font-size:13.5px; color:#999; margin-top:6px; line-height:1.6;">取消／臨時取消的預約會自動釋出名額與優惠碼；「無故爽約」不會釋出。要釋出名額，請到預約清單把那筆改成「取消」。</div>
+    </div>`;
+  }).join('');
+  if(!camps.length) html = '<p style="font-size:14.5px; color:#999;">還沒有任何活動，先在下面新增一個。</p>';
+  html += `<div style="border-top:1px dashed #EADFC8; padding-top:14px; margin-top:6px;">
+    <h3 style="margin-bottom:8px;">${e?'✏️ 編輯活動':'＋ 新增活動'}</h3>
+    <div class="field"><label>活動名稱</label><input id="camp_name" value="${esc(e?e.name:'')}" placeholder="例如：免費一對一能量諮詢"></div>
+    <div class="field"><label>每位諮詢時長（分鐘，系統用來算佔用的時段）</label><input id="camp_minutes" type="number" min="5" step="5" value="${e?(e.campaignMinutes||45):45}"></div>
+    <div class="field"><label>限額（名額）</label><input id="camp_quota" type="number" min="1" value="${e?(e.campaignQuota||''):'30'}"></div>
+    <div class="field"><label>活動說明（顯示在前台卡片）</label><textarea id="camp_desc" rows="3">${esc(e?(e.desc||''):'')}</textarea></div>
+    <div class="field"><label>前台按鈕下方的提示（選填）</label><input id="camp_hint" value="${esc(e?(e.campaignHint||''):'')}" placeholder="預設：還沒有優惠碼？請私訊 Instagram 向我索取"></div>
+    <div class="field"><label>諮詢方式（可複選）</label><div>${methodChecks}</div></div>
+    <div class="field"><label>預約成功後，LINE 自動回覆的「注意事項」（空白＝使用預設）</label><textarea id="camp_notice" rows="5" placeholder="📌 注意事項&#10;・…">${esc(e?(e.campaignNotice||''):'')}</textarea></div>
+    <div class="field"><label>報名前客戶必須勾選同意的說明（空白＝使用預設兩點）</label><textarea id="camp_terms" rows="5" placeholder="${esc(DEFAULT_CAMPAIGN_TERMS)}">${esc(e?(e.campaignTerms||''):'')}</textarea></div>
+    <label style="display:flex; align-items:flex-start; gap:8px; font-size:14.5px; margin:8px 0; cursor:pointer;"><input type="checkbox" id="camp_block" ${e&&e.campaignBlockUsed?'checked':''} style="margin-top:4px;"> <span>以前用過免費名額的人，這一波不能報名（前台只會顯示「這次名額已額滿」，不會告訴他原因）。不勾＝仍可報名，但報名名單會標示他以前用過，由你決定要不要處理。</span></label>
+    <div style="display:flex; gap:8px;"><button class="btn" style="margin:0; flex:1;" onclick="campSave()">${e?'儲存修改':'新增活動'}</button>${e?'<button class="btn btn-outline" style="margin:0; flex:1;" onclick="campEdit(null)">取消編輯</button>':''}</div>
+  </div>`;
+  box.innerHTML = html + `<style>.camp-btn{font-family:inherit; cursor:pointer; border:1.5px solid #EBD3CE; background:#fff; color:#B4756A; font-size:14px; font-weight:700; padding:6px 12px; border-radius:999px;}</style>`;
+}
+function campEdit(id){ campEditId = id; drawCampaignAdmin(); const f=document.getElementById('camp_name'); if(f) f.scrollIntoView({behavior:'smooth', block:'center'}); }
+function campSave(){
+  const name = document.getElementById('camp_name').value.trim();
+  const quota = Number(document.getElementById('camp_quota').value)||0;
+  if(!name){ toast('請輸入活動名稱'); return; }
+  const minutes = Number(document.getElementById('camp_minutes').value)||0;
+  if(minutes<5){ toast('請輸入諮詢時長（分鐘）'); return; }
+  if(quota<1){ toast('請輸入限額（至少 1）'); return; }
+  const picked = Array.from(document.querySelectorAll('.camp-method:checked')).map(x=>x.value);
+  const fields = {
+    name, price:0, isFree:true, allowAddons:false, isCampaign:true,
+    desc:document.getElementById('camp_desc').value.trim(),
+    campaignQuota:quota, campaignMinutes:minutes,
+    campaignHint:document.getElementById('camp_hint').value.trim(),
+    campaignNotice:document.getElementById('camp_notice').value.trim(),
+    campaignTerms:document.getElementById('camp_terms').value.trim(),
+    campaignBlockUsed:document.getElementById('camp_block').checked,
+    allowedMethods:(picked.length && picked.length<methods.length) ? picked : []
+  };
+  const cur = services.find(x=>x.id===campEditId);
+  if(cur){ Object.assign(cur, fields); }
+  else { services.push({ id:uid(), campaignState:'open', ...fields }); }
+  campEditId = null;
+  saveServices(services); pushRemoteSettings(); renderServiceCards(); drawCampaignAdmin();
+  toast(cur ? '已儲存修改' : '已新增活動，接著在下面新增優惠碼');
+}
+function campSetState(id, st){
+  const c = services.find(x=>x.id===id); if(!c) return;
+  if(st==='ended' && !confirm('確定要結束這波活動嗎？結束後前台會顯示「已結束」，客戶不能再報名（之後可以按「重新開放」）。')) return;
+  c.campaignState = st;
+  saveServices(services); pushRemoteSettings(); renderServiceCards(); drawCampaignAdmin();
+  toast(st==='full'?'已設為「已額滿」，前台顯示已額滿':(st==='ended'?'已結束這波活動，前台顯示已結束':'已重新開放'));
+}
+function campToggleHidden(id){
+  const c = services.find(x=>x.id===id); if(!c) return;
+  c.hidden = !c.hidden;
+  saveServices(services); pushRemoteSettings(); renderServiceCards(); drawCampaignAdmin();
+  toast(c.hidden?'前台已整個隱藏（資料還在）':'前台已恢復顯示');
+}
+function campRemove(id){
+  const c = services.find(x=>x.id===id); if(!c) return;
+  if(!confirm('確定刪除「'+c.name+'」？\n刪除後客戶就看不到這個活動；已報名的預約紀錄與優惠碼不會被刪除，但「以前用過免費名額」的比對仍然有效。\n\n如果只是活動結束，建議按「結束這波活動」就好。')) return;
+  services = services.filter(x=>x.id!==id);
+  saveServices(services); pushRemoteSettings(); renderServiceCards(); drawCampaignAdmin(); toast('已刪除活動');
+}
+/* 隨機產生優惠碼：6 碼隨機（避開 0/O/1/I 這類容易看錯的字），可加前綴；產生後只是填進下方輸入框，要按「新增優惠碼」才會存 */
+function campGenerate(cid){
+  const n = Math.min(200, Math.max(1, Number(document.getElementById('campGenN_'+cid).value)||30));
+  const prefix = (document.getElementById('campGenP_'+cid).value||'').trim().toUpperCase().replace(/[^A-Z0-9\-]/g,'');
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const have = new Set(campaignAdminData.codes.map(x=>String(x.code).toUpperCase()));
+  const out = [];
+  while(out.length<n){
+    const buf = new Uint32Array(6); (window.crypto||window.msCrypto).getRandomValues(buf);
+    let c = prefix; for(let i=0;i<6;i++) c += chars[buf[i]%chars.length];
+    if(have.has(c)) continue;
+    have.add(c); out.push(c);
+  }
+  const ta = document.getElementById('campCodes_'+cid);
+  ta.value = (ta.value.trim()? ta.value.trim()+'\n' : '') + out.join('\n');
+  toast('已產生 '+n+' 組，確認後請按「＋ 新增優惠碼」才會存起來');
+}
+async function campAddCodes(cid){
+  const lines = document.getElementById('campCodes_'+cid).value.split(/\n|,|，|、/).map(x=>x.trim()).filter(Boolean);
+  if(!lines.length){ toast('請先輸入優惠碼（一行一組）'); return; }
+  const r = await ocCall({type:'campaignAddCodes', cid, codes:lines, note:''});
+  if(!r || !r.ok){ toast('新增失敗，請稍後再試'); return; }
+  toast('已新增 '+r.added+' 組' + (r.duplicate&&r.duplicate.length?'，重複略過：'+r.duplicate.join('、'):'') + (r.bad&&r.bad.length?'，格式不符略過：'+r.bad.join('、'):''));
+  renderCampaignAdmin();
+}
+/* ===== 活動上線前就報名的人：手動補登為免費名額 ===== */
+var DEFAULT_CAMPAIGN_TERMS = '參加免費名額，需要同意以下兩點：\n1. 諮詢過程中的部分影片片段（例如：驚訝的反應、點頭被說中的畫面等）可作為商業用途使用；如果有過於隱私、不願公開的內容，可以事先跟我討論。\n2. 諮詢結束後，請寫一則感謝作為回饋。';
+function campaignTermsOf(s){ return (s && s.campaignTerms) ? s.campaignTerms : DEFAULT_CAMPAIGN_TERMS; }
+const DEFAULT_CAMPAIGN_NOTICE = '📌 注意事項\n・我會在預約前一天與前 1 小時再提醒你\n・請在預約時間準時上線，並先把想問的問題準備好\n・如需改期，請至少提前 24 小時告知我\n・這是活動名額，無故未出席會影響之後的報名資格\n・再提醒你，報名時你已同意：部分諮詢影片（如驚訝的反應、點頭被說中的畫面）可作商業用途（太隱私的內容可以先跟我討論），並在諮詢後寫一則感謝作為回饋';
+/* 編輯預約時選到免費活動項目 → 多一個優惠碼欄；儲存時把這筆綁成免費名額 */
+let afAssigned = null;
+function afServiceChanged(){
+  afUpdatePrice();
+  const sel = document.getElementById('af_service'); const wrap = document.getElementById('af_promoWrap'); if(!sel||!wrap) return;
+  const svc = services.find(x=>x.id===sel.value);
+  const rec = editingId ? records.find(r=>r.id===editingId) : null;
+  const need = !!(svc && svc.isCampaign && !(rec && rec.campaignId===svc.id));
+  wrap.style.display = need ? '' : 'none';
+  if(need) afFillPromoCodes(svc.id);
+}
+async function afFillPromoCodes(cid){
+  try{ const d = await ocCall({type:'campaignAdminList'}); if(d && d.ok) campaignAdminData = d; }catch(e){}
+  const dl = document.getElementById('af_promoList'); if(!dl) return;
+  dl.innerHTML = (campaignAdminData.codes||[]).filter(x=>x.cid===cid && !x.used).map(x=>`<option value="${esc(x.code)}">${x.sent?'已發出':'還沒發'}</option>`).join('');
+}
+function buildCampaignSuccessText(r, svc){
+  const notice = (svc && svc.campaignNotice) ? svc.campaignNotice : DEFAULT_CAMPAIGN_NOTICE;
+  const d = new Date(r.datetime);
+  const when = isNaN(d) ? '' : String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  return '🎉 預約成功！\n你的免費名額已經幫你確認好了 💛\n' + (svc ? '🎁 活動：'+String(svc.name).split('/')[0].trim()+'\n' : '') + (when ? '🕒 預約時間：'+when+'\n' : '') + '\n' + notice + '\n\n🔑 代碼：' + r.code;
+}
+function copyCampaignSuccess(id){
+  const r = records.find(x=>x.id===id); if(!r) return;
+  const svc = services.find(x=>x.id===r.campaignId);
+  copyTextToClipboard(buildCampaignSuccessText(r, svc), '已複製「預約成功＋注意事項」訊息，可以貼給客戶了');
+}
+async function campMarkSent(cid, code, sent){
+  await ocCall({type:'campaignMarkSent', cid, code, sent}); 
+  const x = campaignAdminData.codes.find(y=>y.cid===cid && y.code===code); if(x) x.sent = sent;
+  drawCampaignAdmin();
+}
+async function campCopyCode(cid, code){
+  copyTextToClipboard(code, '已複製優惠碼 '+code+'，可以貼給對方了');
+  campMarkSent(cid, code, true);
+}
+async function campDeleteCode(cid, code){
+  if(!confirm('確定刪除優惠碼 '+code+'？')) return;
+  await ocCall({type:'campaignDeleteCode', cid, code}); renderCampaignAdmin();
+}
+async function campReleaseCode(cid, code){
+  if(!confirm('讓優惠碼 '+code+' 恢復成可使用？（原本那筆預約不會被取消，如需釋出名額請到預約清單取消它）')) return;
+  await ocCall({type:'campaignReleaseCode', cid, code}); renderCampaignAdmin();
 }
 async function ocCall(payload){
   const res = await fetch(webhookUrl, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({...payload, password: sessionStorage.getItem('rt_admin_pw')||''})});
@@ -3551,6 +3873,7 @@ function renderList(){
       ${(!r.lineUserId && r.paySent && (r.status==='待確認'||r.status==='已確認'))?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">✅ 已手動傳匯款資料給客戶（對方還沒綁定 LINE，所以不會收到 LINE 自動提醒，提醒會改寄 Email）</div>`:''}
       ${(!r.lineUserId && !r.paySent && (r.status==='待確認'||r.status==='已確認') && r.code)?`<div class="rec-note" style="background:#FFF4E5;color:#9A5B00;">⚠️ 尚未綁定 LINE：客戶還沒把預約代碼 <b>${esc(r.code)}</b> 傳到官方 LINE（或系統沒讀到），所以不會收到自動提醒。可以請他再傳一次代碼，或按下面的「手動綁定 LINE」。</div>`:''}
       ${(!r.lineUserId && (r.status==='待確認'||r.status==='已確認') && r.code)?`<div style="margin:4px 0 8px;"><button onclick="openBindLine('${r.id}')" style="font-family:inherit; cursor:pointer; border:1.5px solid #E8B96A; background:#FFF4E5; color:#9A5B00; font-size:14px; font-weight:700; padding:6px 14px; border-radius:999px;">🔗 手動綁定 LINE（不用客戶再傳代碼）</button></div>`:''}
+      ${r.campaignId?`<div class="rec-note" style="background:#FFF3D6;color:#A67C2E;">🎁 免費活動名額${r.status==='待確認'&&!r.lineUserId?'（客戶傳代碼到官方LINE後，系統會自動確認並回覆成功訊息）':''}</div>`:''}
       ${r.vip?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">⭐ 已套用特殊折扣 ${esc(r.vip)}</div>`:''}
       ${r.oldClient?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">🏷️ 已套用老客戶 999 回訪 9 折</div>`:''}
       ${r.proxyBooker?`<div class="rec-note">👥 代訂人：${esc(r.proxyBooker)}${r.status==='已完成'?'（已完成，95折券已處理）':'（按「結案」後，系統會發 95 折券給代訂人）'}</div>`:''}
@@ -3580,7 +3903,8 @@ function renderList(){
         ${(r.status==='待確認' && Number(r.price)>0)?`<button onclick="copyVerifyMsg('${r.id}')">📋 複製核對訊息</button>`:''}
         ${(r.status==='已確認'||r.status==='待確認')?`<button onclick="openRescheduleForm('${r.id}')">📆 改期</button>`:''}
         ${r.email?`<button onclick="copyReferralMsg('${r.id}')">🎁 複製推薦連結</button>`:''}
-        ${r.status==='已確認'?`<button onclick="copyBookingSuccess('${r.id}')">📋 複製預約成功訊息</button>`:''}
+        ${r.status==='已確認'&&!r.campaignId?`<button onclick="copyBookingSuccess('${r.id}')">📋 複製預約成功訊息</button>`:''}
+        ${r.campaignId?`<button onclick="copyCampaignSuccess('${r.id}')" style="background:#FFF3D6; border-color:#E5C14D; color:#7a5a00;">📋 複製免費名額成功訊息（含注意事項）</button>`:''}
         ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?`<button onclick="copyRebook('${r.id}')">📋 複製重新預約訊息</button>`:''}
         <button onclick="openForm('${r.id}')">編輯</button>
         ${r.status!=='已取消'?`<button onclick="quickStatus('${r.id}','已取消')">取消</button>`:''}
@@ -4946,7 +5270,8 @@ function openForm(id=null){
     <div class="field full"><label>客戶姓名 *</label><input id="af_name" value="${esc(rec.name||'')}"></div>
     <div class="field"><label>Email</label><input id="af_email" value="${esc(rec.email||'')}">${id?'<div style="font-size:12.5px; color:#999; margin-top:4px;">客戶 Email 打錯的話，改這裡按儲存，會同步到雲端，之後就能重新寄出報告書。</div>':''}</div>
     <div class="field"><label>預約時間 *</label><input id="af_datetime" type="datetime-local" value="${rec.datetime||''}"></div>
-    <div class="field"><label>服務項目</label><select id="af_service" onchange="afUpdatePrice()">${svcOptions}</select></div>
+    <div class="field"><label>服務項目</label><select id="af_service" onchange="afServiceChanged()">${svcOptions}</select></div>
+    <div class="field full" id="af_promoWrap" style="display:none;"><label>🎁 優惠碼（免費活動名額）</label><input id="af_promo" list="af_promoList" placeholder="留空＝自動挑一組還沒用過的碼" autocomplete="off" style="text-transform:uppercase;"><datalist id="af_promoList"></datalist><div style="font-size:12.5px; color:#999; margin-top:4px;">給「系統改好以前就報名」的人手動加上。按儲存後會算進這一波名單、價格改 0，並自動複製「預約成功＋注意事項」訊息給你貼給對方。</div></div>
     <div class="field"><label>價格 (NT$)</label><input id="af_price" type="number" value="${rec.price??''}"></div>
     <div class="field"><label>諮詢方式</label><select id="af_method">${methodOptions}</select></div>
     <div class="field"><label>狀態</label><select id="af_status">${statusOptions}</select></div>
@@ -4958,6 +5283,7 @@ function openForm(id=null){
     <div class="field full"><label>📝 管理員備註（只有你看得到）</label><textarea id="af_adminNote" placeholder="特殊狀況寫這裡，例如：使用ttammy64@gmail.com一張折扣卷">${esc(rec.adminNote||'')}</textarea><div style="font-size:12.5px; color:#999; margin-top:4px;">寫「使用 某Email 一張折扣券」，儲存後系統會自動扣掉那個帳號的一張 95 折券、算好折後價格，並複製好「應付金額」訊息給你貼給客戶（一筆預約只能用一張）。只寫「由某人代替預約」這類說明，則只做紀錄、不扣券。</div></div>
   `;
   if(!id) afUpdatePrice();
+  afAssigned = null;
   document.getElementById('modalOverlay').classList.add('open');
 }
 /* 在已完成的預約列表按「📅 安排下一次」時，直接幫她開一筆「新增預約」，預先帶入同一位客戶的
@@ -5034,8 +5360,30 @@ function buildRescheduleText(r){
 }
 function afUpdatePrice(){ const svc=services.find(s=>s.id===document.getElementById('af_service').value); if(svc) document.getElementById('af_price').value=svc.price; }
 function closeForm(){ document.getElementById('modalOverlay').classList.remove('open'); editingId=null; reschedulingId=null; }
-function saveAdminForm(){
+async function saveAdminForm(){
   if(reschedulingId){ saveReschedule(); return; }
+  afAssigned = null;
+  const selSvc = services.find(x=>x.id===(document.getElementById('af_service')||{}).value);
+  const rec0 = editingId ? records.find(r=>r.id===editingId) : null;
+  if(rec0 && selSvc && selSvc.isCampaign && rec0.campaignId!==selSvc.id){
+    if(!rec0.code){ alert('這筆預約沒有預約代碼，無法綁定免費名額'); return; }
+    const promo = ((document.getElementById('af_promo')||{}).value||'').trim();
+    const res = await ocCall({type:'campaignAssign', bookingCode:rec0.code, cid:selSvc.id, promo, autoConfirm:false});
+    if(!res || !res.ok){
+      const m = {bad_code:'這組優惠碼不存在或已經被使用，請從清單選一組可用的', no_code_available:'這個活動已經沒有可用的優惠碼了，請先到「免費活動」新增優惠碼', person_blocked:'這位客戶已經在這一波報名過，或以前用過免費名額（活動設定為不能再報名）', already_campaign:'這筆已經是免費名額了', not_found:'雲端找不到這筆預約', campaign_not_found:'找不到這個活動'};
+      alert(m[res&&res.error] || '綁定免費名額失敗，請稍後再試'); return;
+    }
+    afAssigned = {cid:selSvc.id, serviceName:res.serviceName||selSvc.name, promo:res.promo};
+    document.getElementById('af_price').value = 0;
+  }
+  saveAdminFormCore();
+  if(afAssigned){
+    const r = records.find(x=>x.id===rec0.id), svc = services.find(x=>x.id===afAssigned.cid);
+    const code = afAssigned.promo; afAssigned = null;
+    if(r) setTimeout(()=>copyTextToClipboard(buildCampaignSuccessText(r, svc), '已綁定優惠碼 '+code+'，並複製好「預約成功＋注意事項」訊息，可以貼給對方'), 80);
+  }
+}
+function saveAdminFormCore(){
   const name=document.getElementById('af_name').value.trim();
   const datetime=document.getElementById('af_datetime').value;
   if(!name||!datetime){ toast('請填寫姓名與預約時間'); return; }
@@ -5043,7 +5391,7 @@ function saveAdminForm(){
   const svc=services.find(s=>s.id===serviceId);
   const data={
     name, email:document.getElementById('af_email').value.trim(), datetime,
-    serviceId, serviceName:svc?svc.name:'', addonNames:[],
+    serviceId, serviceName:(afAssigned?afAssigned.serviceName:(svc?svc.name:'')), addonNames:[],
     price:Number(document.getElementById('af_price').value)||0,
     method:document.getElementById('af_method').value,
     status:document.getElementById('af_status').value,
@@ -5054,6 +5402,7 @@ function saveAdminForm(){
     proxyBooker:(document.getElementById('af_proxy')||{value:''}).value.trim(),
     oldClient999:!!(document.getElementById('af_oldClient')&&document.getElementById('af_oldClient').checked),
   };
+  if(afAssigned) data.campaignId = afAssigned.cid;
   if(editingId){
     if(data.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)){ toast('Email 格式看起來不對，請再檢查一下'); return; }
     if(data.proxyBooker && !data.email){ toast('有填代訂人的話，客戶本人（B）的 Email 一定要填喔'); return; }
@@ -5401,11 +5750,12 @@ function renderSettings(){
   renderAvailabilitySettings();
 }
 function renderServiceSettings(){
-  document.getElementById('serviceSettingsList').innerHTML = services.map((s,idx)=>`
+  const normalSvcs = services.filter(x=>!x.isCampaign);
+  document.getElementById('serviceSettingsList').innerHTML = normalSvcs.map((s,idx)=>`
     <div class="settings-item"${s.hidden?' style="opacity:.55;"':''}><div><b>${s.hidden?'🙈 ':''}${esc(s.name)}</b>${s.hidden?'<span style="margin-left:8px; font-size:13px; color:#b25;">（暫時隱藏中，客戶看不到）</span>':''}<div class="d">${s.isFree?'免費':'NT$'+Number(s.price).toLocaleString()}${s.subtitle?' · '+esc(s.subtitle):''} · ${esc(s.desc||'')}${s.locationNote?' · 地點說明：'+esc(s.locationNote):''}</div></div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
         <button ${idx===0?'disabled style="opacity:.3;"':''} onclick="moveService('${s.id}',-1)" title="往前移">⬆ 上移</button>
-        <button ${idx===services.length-1?'disabled style="opacity:.3;"':''} onclick="moveService('${s.id}',1)" title="往後移">⬇ 下移</button>
+        <button ${idx===normalSvcs.length-1?'disabled style="opacity:.3;"':''} onclick="moveService('${s.id}',1)" title="往後移">⬇ 下移</button>
         <button style="color:var(--gold-text); border-color:var(--gold-border);" onclick="openServiceEdit('${s.id}')">編輯</button>
         <button onclick="toggleServiceHidden('${s.id}')">${s.hidden?'👁 恢復顯示':'🙈 暫時隱藏'}</button>
         <button onclick="copyServiceLink('${s.id}')">複製LINE卡片連結</button>
@@ -5437,7 +5787,9 @@ function addService(){
 /* 調整服務項目的前後順序：客戶前台的卡片編號、預約下拉選單，都照這裡的順序排列 */
 function moveService(id, dir){
   const i = services.findIndex(x=>x.id===id); if(i<0) return;
-  const j = i + dir; if(j<0 || j>=services.length) return;
+  let j = i + dir;
+  while(j>=0 && j<services.length && services[j].isCampaign) j += dir;   // 跳過「限時限額活動」，它們在另一個分頁管理
+  if(j<0 || j>=services.length) return;
   const tmp = services[i]; services[i] = services[j]; services[j] = tmp;
   saveServices(services); pushRemoteSettings(); renderServiceSettings(); renderServiceCards();
   toast('已調整順序，客戶前台已同步更新');
