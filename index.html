@@ -2055,7 +2055,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-03-148';
+const SITE_VERSION = 'v2026-12-03-149';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3542,7 +3542,7 @@ async function campAddCodes(cid){
 /* ===== 活動上線前就報名的人：手動補登為免費名額 ===== */
 var DEFAULT_CAMPAIGN_TERMS = '參加免費名額，需要同意以下兩點：\n1. 諮詢過程中的部分影片片段（例如：驚訝的反應、點頭被說中的畫面等）可作為商業用途使用；如果有過於隱私、不願公開的內容，可以事先跟我討論。\n2. 諮詢結束後，請寫一則感謝作為回饋。';
 function campaignTermsOf(s){ return (s && s.campaignTerms) ? s.campaignTerms : DEFAULT_CAMPAIGN_TERMS; }
-const DEFAULT_CAMPAIGN_NOTICE = '📌 注意事項\n・我會在預約前一天與前 1 小時再提醒你\n・請在預約時間準時上線，並先把想問的問題準備好\n・如需改期，請至少提前 24 小時告知我\n・這是活動名額，無故未出席會影響之後的報名資格\n・再提醒你，報名時你已同意：部分諮詢影片（如驚訝的反應、點頭被說中的畫面）可作商業用途（太隱私的內容可以先跟我討論），並在諮詢後寫一則感謝作為回饋';
+const DEFAULT_CAMPAIGN_NOTICE = '📌 注意事項\n・我會在預約前一天與前 1 小時再提醒你\n・請在預約時間準時上線，並先把想問的問題準備好\n・預約成功後無法改期，也不能取消（因為名額已經幫你保留了），請先確認好時間再預約\n・這是活動名額，無故未出席會影響之後的報名資格\n・再提醒你，報名時你已同意：部分諮詢影片（如驚訝的反應、點頭被說中的畫面）可作商業用途（太隱私的內容可以先跟我討論），並在諮詢後寫一則感謝作為回饋';
 /* 編輯預約時選到免費活動項目 → 多一個優惠碼欄；儲存時把這筆綁成免費名額 */
 let afAssigned = null;
 function afServiceChanged(){
