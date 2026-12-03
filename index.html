@@ -1005,6 +1005,8 @@ function getLinkParam(name){
         <div class="panel">
           <h3>服務方案管理</h3>
           <div id="serviceSettingsList"></div>
+          <button class="btn btn-outline" style="margin:12px 0 0; width:auto; padding:9px 16px; font-size:15px; border-color:#E5C14D; color:#7a5a00;" onclick="addCampaign()">🎁 ＋ 新增限時限額活動（免費名額）</button>
+          <div style="font-size:13.5px; color:#999; margin-top:6px; line-height:1.7;">免費活動也是服務項目之一，會出現在上面的清單裡，一樣能上下移、暫時隱藏、複製卡片連結、刪除；優惠碼產生器和報名名單在活動項目下方。</div>
           <div class="admin-field-grid" style="margin-top:12px;">
             <div class="field"><label>服務名稱（含時長）</label><input id="newSvcName" placeholder="例如：塔羅讀心 / 20分鐘"></div>
             <div class="field"><label>價格 (NT$)</label><input id="newSvcPrice" type="number" placeholder="999"></div>
@@ -1032,11 +1034,6 @@ function getLinkParam(name){
             <div class="field full"><label>諮詢方式名稱</label><input id="newMethodName" placeholder="例如：視訊通話"></div>
           </div>
           <button class="btn btn-outline" style="margin:10px 0 0; width:auto; padding:9px 16px; font-size:15px;" onclick="addMethod()">＋ 新增諮詢方式</button>
-        </div>
-        <div class="panel" id="campaignPanel">
-          <h3>🎁 限時限額活動（免費名額）</h3>
-          <p style="font-size:14.5px; color:#999; line-height:1.7; margin-bottom:12px;">免費活動也是服務項目之一，在這裡新增、設定限額、產生並發放優惠碼。報名人數達到限額會自動變「已額滿」，你也可以手動按「名額已滿」；活動結束後前台會顯示「已結束」。優惠碼一組只能一個人用一次，用掉它的預約被取消，碼會自動恢復。</p>
-          <div id="campaignAdminBox"><p style="color:#999;">讀取中…</p></div>
         </div>
       </div>
 
@@ -2058,7 +2055,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-03-147';
+const SITE_VERSION = 'v2026-12-03-148';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3428,40 +3425,31 @@ let campaignAdminData = { codes:[], participants:[], occupied:{} };
 let campEditId = null;
 let campSelId = null;
 async function renderCampaignAdmin(){
-  const box = document.getElementById('campaignAdminBox'); if(!box) return;
-  if(!webhookUrl){ box.innerHTML = '<p style="color:#999;">請先設定雲端網址</p>'; return; }
+  if(!webhookUrl){ renderServiceSettings(); return; }
   try{
     const d = await ocCall({type:'campaignAdminList'});
     if(d && d.ok) campaignAdminData = d;
-    else if(d && d.error==='unauthorized'){ box.innerHTML = '<p style="color:#b25;">登入已失效，請重新整理頁面並重新登入後台。</p>'; return; }
+    else if(d && d.error==='unauthorized'){ toast('登入已失效，請重新整理頁面並重新登入後台'); }
   }catch(e){ console.warn('讀取活動資料失敗', e); }
-  drawCampaignAdmin();
+  renderServiceSettings();
 }
-function drawCampaignAdmin(){
-  const box = document.getElementById('campaignAdminBox'); if(!box) return;
-  const camps = services.filter(s=>s.isCampaign);
+function drawCampaignAdmin(){ renderServiceSettings(); }
+function campEdit(id){ openServiceEdit(id); }
+/* 免費活動項目下方的「狀態／優惠碼／報名名單」區塊（顯示在服務方案管理清單裡，活動那一列的下面） */
+function campDetailHTML(c){
   const D = campaignAdminData;
   const stLabel = {open:'🟢 開放中', full:'🟠 已額滿', ended:'⚪ 已結束'};
-  const e = camps.find(c=>c.id===campEditId) || null;
-  const methodChecks = methods.map(m=>`<label style="display:inline-flex; align-items:center; gap:4px; margin-right:12px; font-size:14.5px;"><input type="checkbox" class="camp-method" value="${esc(m)}" ${(!e||!(e.allowedMethods&&e.allowedMethods.length)||e.allowedMethods.includes(m))?'checked':''}> ${esc(m)}</label>`).join('');
-  if(!camps.some(c=>c.id===campSelId)) campSelId = camps[0] ? camps[0].id : null;
-  const picker = camps.length ? `<div class="field" style="margin-bottom:12px;"><label>選擇活動（優惠碼、名單都跟著這個活動切換）</label><select onchange="campSelId=this.value; drawCampaignAdmin();">${camps.map(c=>`<option value="${c.id}" ${c.id===campSelId?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>` : '';
-  let html = picker + camps.filter(c=>c.id===campSelId).map(c=>{
-    const occ = D.occupied[c.id]||0;
-    const quota = Number(c.campaignQuota)||0;
-    const eff = (c.campaignState==='ended') ? 'ended' : ((c.campaignState==='full' || (quota>0 && occ>=quota)) ? 'full' : 'open');
-    const codes = D.codes.filter(x=>x.cid===c.id);
-    const ppl = D.participants.filter(x=>x.cid===c.id);
-    return `<div style="border:1.5px solid var(--gold-border); border-radius:14px; padding:14px; margin-bottom:16px; background:#FFFDF8;${c.hidden?' opacity:.6;':''}">
-      <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center;">
-        <div><b style="font-size:17px;">${c.hidden?'🙈 ':''}${esc(c.name)}</b><div style="font-size:14.5px; color:#999; margin-top:2px;">${stLabel[eff]} ・ 已報名 ${occ} / 限額 ${quota||'不限'}${c.campaignBlockUsed?' ・ 用過免費名額的人不能報名這一波':' ・ 用過免費名額的人仍可報名（名單會標示）'}</div></div>
-      </div>
+  const occ = (D.occupied||{})[c.id]||0;
+  const quota = Number(c.campaignQuota)||0;
+  const eff = (c.campaignState==='ended') ? 'ended' : ((c.campaignState==='full' || (quota>0 && occ>=quota)) ? 'full' : 'open');
+  const codes = (D.codes||[]).filter(x=>x.cid===c.id);
+  const ppl = (D.participants||[]).filter(x=>x.cid===c.id);
+  return `<div style="border:1.5px solid var(--gold-border); border-radius:14px; padding:14px; margin:-4px 0 16px; background:#FFFDF8;${c.hidden?' opacity:.6;':''}">
+      <style>.camp-btn{font-family:inherit; cursor:pointer; border:1.5px solid #EBD3CE; background:#fff; color:#B4756A; font-size:14px; font-weight:700; padding:6px 12px; border-radius:999px;}</style>
+      <div style="font-size:14.5px; color:#999;">${stLabel[eff]} ・ 已報名 ${occ} / 限額 ${quota||'不限'}${c.campaignBlockUsed?' ・ 用過免費名額的人不能報名這一波':' ・ 用過免費名額的人仍可報名（名單會標示）'}</div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; margin:10px 0;">
-        <button class="camp-btn" onclick="campEdit('${c.id}')">✏️ 編輯</button>
         ${c.campaignState==='ended'?'':`<button class="camp-btn" onclick="campSetState('${c.id}','${c.campaignState==='full'?'open':'full'}')">${c.campaignState==='full'?'🔓 重新開放':'🚫 名額已滿'}</button>`}
         <button class="camp-btn" onclick="campSetState('${c.id}','${c.campaignState==='ended'?'open':'ended'}')">${c.campaignState==='ended'?'🔓 重新開放':'🏁 結束這波活動'}</button>
-        <button class="camp-btn" onclick="campToggleHidden('${c.id}')">${c.hidden?'👁 前台恢復顯示':'🙈 前台整個隱藏'}</button>
-        <button class="camp-btn" onclick="campRemove('${c.id}')">刪除活動</button>
       </div>
       <div style="font-weight:800; margin:10px 0 4px;">🔑 優惠碼（${codes.filter(x=>!x.used).length} 組可用 / 共 ${codes.length} 組）</div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin-bottom:6px; font-size:14.5px;">
@@ -3486,48 +3474,26 @@ function drawCampaignAdmin(){
       ${ppl.map(p=>`<div style="padding:6px 0; border-bottom:1px solid #F0E8D8; font-size:14.5px;">${esc(p.name)}｜${esc(p.email)}｜${esc(p.datetime)}｜<b>${esc(p.status)}</b>｜🔑${esc(p.code)}${p.lineLinked?'':' ｜<span style="color:#9A5B00;">還沒傳代碼到LINE</span>'}${p.prevUsed?' ｜<span style="color:#7A4FB5; font-weight:700;">⏳ 以前的活動用過免費名額</span>':''}</div>`).join('') || '<div style="font-size:14px; color:#999;">還沒有人報名</div>'}
       <div style="font-size:13.5px; color:#999; margin-top:6px; line-height:1.6;">取消／臨時取消的預約會自動釋出名額與優惠碼；「無故爽約」不會釋出。要釋出名額，請到預約清單把那筆改成「取消」。</div>
     </div>`;
-  }).join('');
-  if(!camps.length) html = '<p style="font-size:14.5px; color:#999;">還沒有任何活動，先在下面新增一個。</p>';
-  html += `<div style="border-top:1px dashed #EADFC8; padding-top:14px; margin-top:6px;">
-    <h3 style="margin-bottom:8px;">${e?'✏️ 編輯活動':'＋ 新增活動'}</h3>
-    <div class="field"><label>活動名稱</label><input id="camp_name" value="${esc(e?e.name:'')}" placeholder="例如：免費一對一能量諮詢"></div>
-    <div class="field"><label>每位諮詢時長（分鐘，系統用來算佔用的時段）</label><input id="camp_minutes" type="number" min="5" step="5" value="${e?(e.campaignMinutes||45):45}"></div>
-    <div class="field"><label>限額（名額）</label><input id="camp_quota" type="number" min="1" value="${e?(e.campaignQuota||''):'30'}"></div>
-    <div class="field"><label>活動說明（顯示在前台卡片）</label><textarea id="camp_desc" rows="3">${esc(e?(e.desc||''):'')}</textarea></div>
-    <div class="field"><label>前台按鈕下方的提示（選填）</label><input id="camp_hint" value="${esc(e?(e.campaignHint||''):'')}" placeholder="預設：還沒有優惠碼？請私訊 Instagram 向我索取"></div>
-    <div class="field"><label>諮詢方式（可複選）</label><div>${methodChecks}</div></div>
-    <div class="field"><label>預約成功後，LINE 自動回覆的「注意事項」（空白＝使用預設）</label><textarea id="camp_notice" rows="5" placeholder="📌 注意事項&#10;・…">${esc(e?(e.campaignNotice||''):'')}</textarea></div>
-    <div class="field"><label>報名前客戶必須勾選同意的說明（空白＝使用預設兩點）</label><textarea id="camp_terms" rows="5" placeholder="${esc(DEFAULT_CAMPAIGN_TERMS)}">${esc(e?(e.campaignTerms||''):'')}</textarea></div>
-    <label style="display:flex; align-items:flex-start; gap:8px; font-size:14.5px; margin:8px 0; cursor:pointer;"><input type="checkbox" id="camp_block" ${e&&e.campaignBlockUsed?'checked':''} style="margin-top:4px;"> <span>以前用過免費名額的人，這一波不能報名（前台只會顯示「這次名額已額滿」，不會告訴他原因）。不勾＝仍可報名，但報名名單會標示他以前用過，由你決定要不要處理。</span></label>
-    <div style="display:flex; gap:8px;"><button class="btn" style="margin:0; flex:1;" onclick="campSave()">${e?'儲存修改':'新增活動'}</button>${e?'<button class="btn btn-outline" style="margin:0; flex:1;" onclick="campEdit(null)">取消編輯</button>':''}</div>
-  </div>`;
-  box.innerHTML = html + `<style>.camp-btn{font-family:inherit; cursor:pointer; border:1.5px solid #EBD3CE; background:#fff; color:#B4756A; font-size:14px; font-weight:700; padding:6px 12px; border-radius:999px;}</style>`;
 }
-function campEdit(id){ campEditId = id; if(id) campSelId = id; drawCampaignAdmin(); const f=document.getElementById('camp_name'); if(f) f.scrollIntoView({behavior:'smooth', block:'center'}); }
-function campSave(){
-  const name = document.getElementById('camp_name').value.trim();
-  const quota = Number(document.getElementById('camp_quota').value)||0;
-  if(!name){ toast('請輸入活動名稱'); return; }
-  const minutes = Number(document.getElementById('camp_minutes').value)||0;
-  if(minutes<5){ toast('請輸入諮詢時長（分鐘）'); return; }
-  if(quota<1){ toast('請輸入限額（至少 1）'); return; }
-  const picked = Array.from(document.querySelectorAll('.camp-method:checked')).map(x=>x.value);
-  const fields = {
-    name, price:0, isFree:true, allowAddons:false, isCampaign:true,
-    desc:document.getElementById('camp_desc').value.trim(),
-    campaignQuota:quota, campaignMinutes:minutes,
-    campaignHint:document.getElementById('camp_hint').value.trim(),
-    campaignNotice:document.getElementById('camp_notice').value.trim(),
-    campaignTerms:document.getElementById('camp_terms').value.trim(),
-    campaignBlockUsed:document.getElementById('camp_block').checked,
-    allowedMethods:(picked.length && picked.length<methods.length) ? picked : []
-  };
-  const cur = services.find(x=>x.id===campEditId);
-  if(cur){ Object.assign(cur, fields); }
-  else { services.push({ id:uid(), campaignState:'open', ...fields }); }
-  campEditId = null;
-  saveServices(services); pushRemoteSettings(); renderServiceCards(); drawCampaignAdmin();
-  toast(cur ? '已儲存修改' : '已新增活動，接著在下面新增優惠碼');
+/* 新增免費活動：先開編輯視窗，按「儲存」才會真的加入清單（取消就不會留下空白項目） */
+let svcNewCampId = null;
+function addCampaign(){
+  const id = uid();
+  services.push({ id, name:'', price:0, isFree:true, isCampaign:true, allowAddons:false, campaignState:'open', campaignQuota:30, campaignMinutes:45 });
+  svcNewCampId = id;
+  openServiceEdit(id);
+}
+/* 編輯視窗裡選了「套用哪個方案」→ 自動帶入該方案的資訊（之後仍可自己改） */
+function campApplyPlan(){
+  const sel = document.getElementById('svc_basePlan'); if(!sel || !sel.value) return;
+  const b = services.find(x=>x.id===sel.value); if(!b) return;
+  const set = (id,v)=>{ const el=document.getElementById(id); if(el) el.value = v; };
+  set('svc_name', b.name); set('svc_subtitle', b.subtitle||''); set('svc_desc', b.desc||''); set('svc_locationNote', b.locationNote||'');
+  set('svc_benefits', (b.benefits||[]).join('\n')); set('svc_benefitsTitle', b.benefitsTitle||''); set('svc_note', b.note||'');
+  set('svc_questionLabel', b.questionLabel||''); set('svc_questionPlaceholder', b.questionPlaceholder||'');
+  set('svc_allowedMethods', (b.allowedMethods||[]).join('、'));
+  const m = String(b.name||'').match(/(\d+)\s*分鐘/); if(m) set('camp_minutes', m[1]);
+  toast('已套用「'+b.name+'」的內容，可以再自己修改');
 }
 function campSetState(id, st){
   const c = services.find(x=>x.id===id); if(!c) return;
@@ -5750,18 +5716,18 @@ function renderSettings(){
   renderAvailabilitySettings();
 }
 function renderServiceSettings(){
-  const normalSvcs = services.filter(x=>!x.isCampaign);
+  const normalSvcs = services;
   document.getElementById('serviceSettingsList').innerHTML = normalSvcs.map((s,idx)=>`
-    <div class="settings-item"${s.hidden?' style="opacity:.55;"':''}><div><b>${s.hidden?'🙈 ':''}${esc(s.name)}</b>${s.hidden?'<span style="margin-left:8px; font-size:13px; color:#b25;">（暫時隱藏中，客戶看不到）</span>':''}<div class="d">${s.isFree?'免費':'NT$'+Number(s.price).toLocaleString()}${s.subtitle?' · '+esc(s.subtitle):''} · ${esc(s.desc||'')}${s.locationNote?' · 地點說明：'+esc(s.locationNote):''}</div></div>
+    <div class="settings-item"${s.hidden?' style="opacity:.55;"':''}><div><b>${s.isCampaign?'🎁 ':''}${s.hidden?'🙈 ':''}${esc(s.name)}</b>${s.isCampaign?'<span style="margin-left:8px; font-size:13px; color:#7a5a00;">（限時限額活動）</span>':''}${s.hidden?'<span style="margin-left:8px; font-size:13px; color:#b25;">（暫時隱藏中，客戶看不到）</span>':''}<div class="d">${s.isFree?'免費':'NT$'+Number(s.price).toLocaleString()}${s.subtitle?' · '+esc(s.subtitle):''} · ${esc(s.desc||'')}${s.locationNote?' · 地點說明：'+esc(s.locationNote):''}</div></div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
         <button ${idx===0?'disabled style="opacity:.3;"':''} onclick="moveService('${s.id}',-1)" title="往前移">⬆ 上移</button>
         <button ${idx===normalSvcs.length-1?'disabled style="opacity:.3;"':''} onclick="moveService('${s.id}',1)" title="往後移">⬇ 下移</button>
         <button style="color:var(--gold-text); border-color:var(--gold-border);" onclick="openServiceEdit('${s.id}')">編輯</button>
         <button onclick="toggleServiceHidden('${s.id}')">${s.hidden?'👁 恢復顯示':'🙈 暫時隱藏'}</button>
         <button onclick="copyServiceLink('${s.id}')">複製LINE卡片連結</button>
-        <button onclick="removeService('${s.id}')">刪除</button>
+        <button onclick="${s.isCampaign?`campRemove('${s.id}')`:`removeService('${s.id}')`}">刪除</button>
       </div>
-    </div>
+    </div>${s.isCampaign?campDetailHTML(s):''}
   `).join('') || `<p style="font-size:14.5px; color:#999;">尚未新增服務項目</p>`;
 }
 function renderAddonSettings(){
@@ -5788,7 +5754,6 @@ function addService(){
 function moveService(id, dir){
   const i = services.findIndex(x=>x.id===id); if(i<0) return;
   let j = i + dir;
-  while(j>=0 && j<services.length && services[j].isCampaign) j += dir;   // 跳過「限時限額活動」，它們在另一個分頁管理
   if(j<0 || j>=services.length) return;
   const tmp = services[i]; services[i] = services[j]; services[j] = tmp;
   saveServices(services); pushRemoteSettings(); renderServiceSettings(); renderServiceCards();
@@ -5939,9 +5904,12 @@ let svcEditId = null;
 function openServiceEdit(id){
   svcEditMode='service'; svcEditId=id;
   const s = services.find(x=>x.id===id); if(!s) return;
-  document.getElementById('svcModalTitle').textContent = '編輯服務項目';
-  document.getElementById('svcModalFields').innerHTML = `
-    <div class="field full"><label>服務名稱（含時長）</label><input id="svc_name" value="${esc(s.name)}"></div>
+  document.getElementById('svcModalTitle').textContent = s.isCampaign ? '🎁 編輯限時限額活動' : '編輯服務項目';
+  const planOpts = s.isCampaign ? services.filter(x=>!x.isCampaign).map(x=>`<option value="${x.id}" ${s.basePlanId===x.id?'selected':''}>${esc(x.name)}</option>`).join('') : '';
+  document.getElementById('svcModalFields').innerHTML = (s.isCampaign ? `
+    <div class="field full"><label>套用哪個服務方案（選了會自動帶入該方案的名稱、說明等內容，之後都還能自己修改）</label><select id="svc_basePlan" onchange="campApplyPlan()"><option value="">— 請選擇服務方案 —</option>${planOpts}</select></div>
+    <div class="field full"><label>活動名稱（可修改，前台會顯示這個名字）</label><input id="svc_name" value="${esc(s.name)}"></div>` : `
+    <div class="field full"><label>服務名稱（含時長）</label><input id="svc_name" value="${esc(s.name)}"></div>`) + `
     <div class="field">
       <label>價格 (NT$)</label>
       <input id="svc_price" type="number" value="${s.price}" ${s.isFree?'disabled':''}>
@@ -5992,6 +5960,22 @@ function openServiceEdit(id){
       <div class="field full"><label>此名額專屬的「取消與爽約規範」（顯示在客戶送出預約前的確認畫面，會取代一般的取消規範）</label><textarea id="svc_charityBookingPolicy" style="min-height:120px;">${esc(s.charityBookingPolicy||defaultCharityBookingPolicy())}</textarea></div>
     </div>
   `;
+  if(s.isCampaign){
+    const rm = id=>{ const el=document.getElementById(id); if(el){ const f=el.closest('.field'); (f||el).remove(); } };
+    rm('svc_tiers'); rm('svc_allowAddons');
+    const ch = document.getElementById('svc_isCharity'); if(ch){ const box = ch.closest('div'); if(box) box.remove(); }
+    const cf = document.getElementById('svcCharityFields'); if(cf) cf.remove();
+    const pe = document.getElementById('svc_price'), fe = document.getElementById('svc_isFree');
+    if(pe){ pe.value = 0; pe.disabled = true; } if(fe){ fe.checked = true; fe.disabled = true; }
+    document.getElementById('svcModalFields').insertAdjacentHTML('beforeend', `
+      <div style="grid-column:1/-1; margin-top:6px; padding-top:14px; border-top:1px dashed #EADFC8; font-weight:800; color:var(--brown);">🎁 活動設定</div>
+      <div class="field"><label>每位諮詢時長（分鐘，系統用來算佔用的時段）</label><input id="camp_minutes" type="number" min="5" step="5" value="${s.campaignMinutes||45}"></div>
+      <div class="field"><label>限額（名額）</label><input id="camp_quota" type="number" min="1" value="${s.campaignQuota||30}"></div>
+      <div class="field full"><label>前台按鈕下方的提示（選填）</label><input id="camp_hint" value="${esc(s.campaignHint||'')}" placeholder="預設：還沒有優惠碼？請私訊 Instagram 向我索取"></div>
+      <div class="field full"><label>預約成功後，LINE 自動回覆的「注意事項」（空白＝使用預設）</label><textarea id="camp_notice" rows="5" placeholder="📌 注意事項&#10;・…">${esc(s.campaignNotice||'')}</textarea></div>
+      <div class="field full"><label>報名前客戶必須勾選同意的說明（空白＝使用預設兩點）</label><textarea id="camp_terms" rows="5" placeholder="${esc(DEFAULT_CAMPAIGN_TERMS)}">${esc(s.campaignTerms||'')}</textarea></div>
+      <div class="field full"><label style="display:flex; align-items:flex-start; gap:8px; font-size:14.5px; cursor:pointer;"><input type="checkbox" id="camp_block" ${s.campaignBlockUsed?'checked':''} style="margin-top:4px;"> <span>以前用過免費名額的人，這一波不能報名（前台只會顯示「這次名額已額滿」，不會告訴他原因）。不勾＝仍可報名，但報名名單會標示他以前用過，由你決定要不要處理。</span></label></div>`);
+  }
   document.getElementById('svcModalOverlay').classList.add('open');
 }
 function openAddonEdit(id){
@@ -6012,7 +5996,10 @@ function openAddonEdit(id){
   `;
   document.getElementById('svcModalOverlay').classList.add('open');
 }
-function closeSvcModal(){ document.getElementById('svcModalOverlay').classList.remove('open'); svcEditMode=null; svcEditId=null; }
+function closeSvcModal(){
+  document.getElementById('svcModalOverlay').classList.remove('open'); svcEditMode=null; svcEditId=null;
+  if(svcNewCampId){ services = services.filter(x=>x.id!==svcNewCampId); svcNewCampId = null; renderServiceSettings(); }
+}
 function saveSvcModal(){
   const name = document.getElementById('svc_name').value.trim();
   const priceEl = document.getElementById('svc_price');
@@ -6022,7 +6009,20 @@ function saveSvcModal(){
   if(!name){ toast('請輸入名稱'); return; }
   if(svcEditMode==='service'){
     const s = services.find(x=>x.id===svcEditId); if(!s) return;
-    s.name = name; s.price = price; s.isFree = isFree; s.subtitle = document.getElementById('svc_subtitle').value.trim(); s.desc = document.getElementById('svc_desc').value.trim();
+    if(s.isCampaign){
+      const mi = Number((document.getElementById('camp_minutes')||{}).value)||0, qu = Number((document.getElementById('camp_quota')||{}).value)||0;
+      if(mi<5){ toast('請輸入諮詢時長（分鐘）'); return; }
+      if(qu<1){ toast('請輸入限額（至少 1）'); return; }
+      s.campaignMinutes = mi; s.campaignQuota = qu;
+      s.campaignHint = document.getElementById('camp_hint').value.trim();
+      s.campaignNotice = document.getElementById('camp_notice').value.trim();
+      s.campaignTerms = document.getElementById('camp_terms').value.trim();
+      s.campaignBlockUsed = document.getElementById('camp_block').checked;
+      s.basePlanId = (document.getElementById('svc_basePlan')||{}).value || '';
+      s.isCampaign = true; s.allowAddons = false; s.tiers = [];
+      svcNewCampId = null;
+    }
+    s.name = name; s.price = s.isCampaign ? 0 : price; s.isFree = s.isCampaign ? true : isFree; s.subtitle = document.getElementById('svc_subtitle').value.trim(); s.desc = document.getElementById('svc_desc').value.trim();
     const locEl = document.getElementById('svc_locationNote');
     if(locEl) s.locationNote = locEl.value.trim();
     const bnEl = document.getElementById('svc_benefits');
@@ -6043,6 +6043,7 @@ function saveSvcModal(){
     if(hiddenEl) s.hidden = hiddenEl.checked;
     const allowAddonsEl = document.getElementById('svc_allowAddons');
     if(allowAddonsEl) s.allowAddons = allowAddonsEl.checked;
+    if(s.isCampaign) s.allowAddons = false;
     const charityEl = document.getElementById('svc_isCharity');
     if(charityEl){
       s.isCharity = charityEl.checked;
