@@ -772,11 +772,10 @@ function getLinkParam(name){
   <p class="sub" id="servicesIntro" style="display:none; text-align:left; opacity:1; margin:10px 0 0; line-height:1.8;"></p>
   <div id="serviceCardsWrap"></div>
   <div id="addonCardWrap"></div>
-  <p id="serviceDisclaimerWrap" style="font-size:12.5px; color:#999; line-height:1.8; text-align:left; margin:18px 4px 0; opacity:.85;"></p>
-  <div id="campaignSection" style="display:none;">
-    <h2>限時限額活動</h2>
+  <div id="campaignSection" style="display:none; margin-top:18px;">
     <div id="campaignCardsWrap"></div>
   </div>
+  <p id="serviceDisclaimerWrap" style="font-size:12.5px; color:#999; line-height:1.8; text-align:left; margin:18px 4px 0; opacity:.85;"></p>
 
   <!-- 立即預約按鈕：捲動到下方預約表單 -->
   <button class="btn" style="margin-top:32px;" onclick="scrollToBooking()">線上預約諮詢</button>
@@ -1827,8 +1826,8 @@ function renderCampaignCards(){
       ? `<button class="btn" style="margin:14px 0 0; width:100%;" onclick="selectServiceAndScroll('${s.id}')">我有優惠碼，立即報名</button><p style="margin:8px 0 0; font-size:14px; color:#999; text-align:center; line-height:1.7;">${campaignHintHtml(s)}</p>`
       : `<div style="margin:14px 0 0; padding:13px; border-radius:14px; background:#F2EEE6; color:#9A917F; font-weight:800; font-size:17px; text-align:center;">${st==='ended'?'已結束':'已額滿'}</div>`;
     return `<div class="service-card"${st==='open'?'':' style="opacity:.85;"'}>
-      <div class="card-title-row"><span class="card-number">🎁</span><span class="card-title">${esc(s.name)}</span></div>
-      <div class="card-price">免費</div>
+      <div class="card-title-row"><span class="card-number">🎁</span><span class="card-title">限時限額活動</span></div>
+      <div class="card-price" style="white-space:normal; line-height:1.5;">${esc(s.name)}</div>
       ${s.subtitle?`<div class="card-subtitle">${esc(s.subtitle)}</div>`:''}
       <p class="card-desc">${richText(s.desc||'')}</p>
       ${s.note?`<p class="card-note">${richText(s.note)}</p>`:''}
@@ -2061,7 +2060,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-03-159';
+const SITE_VERSION = 'v2026-12-03-160';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
