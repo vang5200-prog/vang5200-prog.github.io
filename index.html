@@ -959,7 +959,6 @@ function getLinkParam(name){
         <button data-subtab="frontend" onclick="switchSettingsSubTab('frontend')">後台設定</button>
         <button data-subtab="line" onclick="switchSettingsSubTab('line')">官方LINE設定</button>
         <button data-subtab="vip" onclick="switchSettingsSubTab('vip')">特殊折扣（含老客戶999）</button>
-        <button data-subtab="campaign" onclick="switchSettingsSubTab('campaign')">🎁 限時限額活動</button>
       </div>
 
       <!-- ========== 開放預約時間：獨立一頁，開放星期／時段／緩衝／手動封鎖 ========== -->
@@ -1033,6 +1032,11 @@ function getLinkParam(name){
             <div class="field full"><label>諮詢方式名稱</label><input id="newMethodName" placeholder="例如：視訊通話"></div>
           </div>
           <button class="btn btn-outline" style="margin:10px 0 0; width:auto; padding:9px 16px; font-size:15px;" onclick="addMethod()">＋ 新增諮詢方式</button>
+        </div>
+        <div class="panel" id="campaignPanel">
+          <h3>🎁 限時限額活動（免費名額）</h3>
+          <p style="font-size:14.5px; color:#999; line-height:1.7; margin-bottom:12px;">免費活動也是服務項目之一，在這裡新增、設定限額、產生並發放優惠碼。報名人數達到限額會自動變「已額滿」，你也可以手動按「名額已滿」；活動結束後前台會顯示「已結束」。優惠碼一組只能一個人用一次，用掉它的預約被取消，碼會自動恢復。</p>
+          <div id="campaignAdminBox"><p style="color:#999;">讀取中…</p></div>
         </div>
       </div>
 
@@ -1159,15 +1163,6 @@ function getLinkParam(name){
           <h3>LINE 官方帳號連結</h3>
           <div class="field"><input id="setLine" placeholder="https://lin.ee/xxxxxxx"></div>
           <button class="btn btn-outline" style="margin:12px 0 0; width:auto; padding:9px 16px; font-size:15px;" onclick="saveLine()">儲存</button>
-        </div>
-      </div>
-
-      <!-- ========== 報告書設定：卡片品牌文字／AI整理重點金鑰說明 ========== -->
-      <div class="settings-subsection" id="settings-campaign" style="display:none;">
-        <div class="panel">
-          <h3>🎁 限時限額活動（免費名額）</h3>
-          <p style="font-size:14.5px; color:#999; line-height:1.7; margin-bottom:12px;">在這裡新增活動、設定限額、發放優惠碼。報名人數達到限額會自動變「已額滿」，你也可以手動按「名額已滿」；活動結束後前台會顯示「已結束」。優惠碼一組只能一個人用一次，用掉它的預約被取消，碼會自動恢復。</p>
-          <div id="campaignAdminBox"><p style="color:#999;">讀取中…</p></div>
         </div>
       </div>
 
@@ -2063,7 +2058,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-03-146';
+const SITE_VERSION = 'v2026-12-03-147';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3426,11 +3421,12 @@ function switchSettingsSubTab(tab){
   document.getElementById('settings-'+tab).style.display='block';
   document.querySelectorAll('#settingsSubNav button').forEach(b=>b.classList.toggle('active', b.dataset.subtab===tab));
   if(tab==='vip'){ renderVipItems(); loadVip(); loadOldClients(); }
-  if(tab==='campaign') renderCampaignAdmin();
+  if(tab==='services') renderCampaignAdmin();
 }
 /* ===== 後台：限時限額活動 ===== */
 let campaignAdminData = { codes:[], participants:[], occupied:{} };
 let campEditId = null;
+let campSelId = null;
 async function renderCampaignAdmin(){
   const box = document.getElementById('campaignAdminBox'); if(!box) return;
   if(!webhookUrl){ box.innerHTML = '<p style="color:#999;">請先設定雲端網址</p>'; return; }
@@ -3448,7 +3444,9 @@ function drawCampaignAdmin(){
   const stLabel = {open:'🟢 開放中', full:'🟠 已額滿', ended:'⚪ 已結束'};
   const e = camps.find(c=>c.id===campEditId) || null;
   const methodChecks = methods.map(m=>`<label style="display:inline-flex; align-items:center; gap:4px; margin-right:12px; font-size:14.5px;"><input type="checkbox" class="camp-method" value="${esc(m)}" ${(!e||!(e.allowedMethods&&e.allowedMethods.length)||e.allowedMethods.includes(m))?'checked':''}> ${esc(m)}</label>`).join('');
-  let html = camps.map(c=>{
+  if(!camps.some(c=>c.id===campSelId)) campSelId = camps[0] ? camps[0].id : null;
+  const picker = camps.length ? `<div class="field" style="margin-bottom:12px;"><label>選擇活動（優惠碼、名單都跟著這個活動切換）</label><select onchange="campSelId=this.value; drawCampaignAdmin();">${camps.map(c=>`<option value="${c.id}" ${c.id===campSelId?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div>` : '';
+  let html = picker + camps.filter(c=>c.id===campSelId).map(c=>{
     const occ = D.occupied[c.id]||0;
     const quota = Number(c.campaignQuota)||0;
     const eff = (c.campaignState==='ended') ? 'ended' : ((c.campaignState==='full' || (quota>0 && occ>=quota)) ? 'full' : 'open');
@@ -3505,7 +3503,7 @@ function drawCampaignAdmin(){
   </div>`;
   box.innerHTML = html + `<style>.camp-btn{font-family:inherit; cursor:pointer; border:1.5px solid #EBD3CE; background:#fff; color:#B4756A; font-size:14px; font-weight:700; padding:6px 12px; border-radius:999px;}</style>`;
 }
-function campEdit(id){ campEditId = id; drawCampaignAdmin(); const f=document.getElementById('camp_name'); if(f) f.scrollIntoView({behavior:'smooth', block:'center'}); }
+function campEdit(id){ campEditId = id; if(id) campSelId = id; drawCampaignAdmin(); const f=document.getElementById('camp_name'); if(f) f.scrollIntoView({behavior:'smooth', block:'center'}); }
 function campSave(){
   const name = document.getElementById('camp_name').value.trim();
   const quota = Number(document.getElementById('camp_quota').value)||0;
