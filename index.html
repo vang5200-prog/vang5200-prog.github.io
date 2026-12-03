@@ -2055,7 +2055,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-03-155';
+const SITE_VERSION = 'v2026-12-03-156';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3552,13 +3552,16 @@ function campaignTermsOf(s){ return (s && s.campaignTerms) ? s.campaignTerms : D
 const DEFAULT_CAMPAIGN_NOTICE = '📌 注意事項\n・我會在預約前一天與前 1 小時再提醒你\n・請在預約時間準時上線，並先把想問的問題準備好\n・預約成功後無法改期，也不能取消（因為名額已經幫你保留了），請先確認好時間再預約\n・這是活動名額，無故未出席會影響之後的報名資格\n・再提醒你，報名時你已同意：部分諮詢影片（如驚訝的反應、點頭被說中的畫面）可作商業用途（太隱私的內容可以先跟我討論），並在諮詢後寫一則感謝作為回饋';
 /* 編輯預約時選到免費活動項目 → 多一個優惠碼欄；儲存時把這筆綁成免費名額 */
 let afAssigned = null;
-function afServiceChanged(){
-  afUpdatePrice();
-  const sel = document.getElementById('af_service'); const wrap = document.getElementById('af_promoWrap'); if(!sel||!wrap) return;
+function afServiceChanged(){ afUpdatePrice(); afToggleCampaignFields(); }
+function afToggleCampaignFields(){
+  const sel = document.getElementById('af_service'); if(!sel) return;
   const svc = services.find(x=>x.id===sel.value);
   const rec = editingId ? records.find(r=>r.id===editingId) : null;
-  const need = !!(svc && svc.isCampaign && !(rec && rec.campaignId===svc.id));
-  wrap.style.display = need ? '' : 'none';
+  const isC = !!(svc && svc.isCampaign);
+  const need = !!(isC && !(rec && rec.campaignId===svc.id));
+  const pw = document.getElementById('af_promoWrap'); if(pw) pw.style.display = need ? '' : 'none';
+  const iw = document.getElementById('af_igWrap'); if(iw) iw.style.display = isC ? '' : 'none';
+  const rw = document.getElementById('af_refWrap'); if(rw) rw.style.display = isC ? 'none' : '';
   if(need) afFillPromoCodes(svc.id);
 }
 async function afFillPromoCodes(cid){
@@ -5263,7 +5266,8 @@ function openForm(id=null){
     <div class="field"><label>諮詢方式</label><select id="af_method">${methodOptions}</select></div>
     <div class="field"><label>狀態</label><select id="af_status">${statusOptions}</select></div>
     <div class="field full"><label>諮詢問題</label><textarea id="af_question">${esc(rec.question||'')}</textarea></div>
-    <div class="field full"><label>介紹人（選填）</label><input id="af_referrer" value="${esc(rec.referrer||'')}" placeholder="填介紹人的 Email、介紹碼或姓名都可以"><div style="font-size:12.5px; color:#999; margin-top:4px;">這位客戶標記「已完成」後，系統會自動發 95 折券給介紹人。</div>${(id&&rec.email)?`<div style="font-size:12.5px; margin-top:6px;">這位客戶自己的介紹碼：<b>${refCodeForEmail(rec.email)}</b> <a href="#" onclick="copyReferralMsg('${rec.id}');return false;">複製推薦連結</a></div>`:''}</div>
+    <div class="field full" id="af_igWrap" style="display:none;"><label>📷 IG 帳號（免費活動用，方便核對）</label><input id="af_ig" value="${esc(((String(rec.other||'').match(/IG帳號：@?([^\s\n]+)/)||[])[1])||'')}" placeholder="例如：your_ig_name（不用打 @）"><div style="font-size:12.5px; color:#999; margin-top:4px;">儲存後會記在「其他備註」最上面（📷 IG帳號：@帳號）。免費名額不用填介紹人，也不會發 95 折券。</div></div>
+    <div class="field full" id="af_refWrap"><label>介紹人（選填）</label><input id="af_referrer" value="${esc(rec.referrer||'')}" placeholder="填介紹人的 Email、介紹碼或姓名都可以"><div style="font-size:12.5px; color:#999; margin-top:4px;">這位客戶標記「已完成」後，系統會自動發 95 折券給介紹人。</div>${(id&&rec.email)?`<div style="font-size:12.5px; margin-top:6px;">這位客戶自己的介紹碼：<b>${refCodeForEmail(rec.email)}</b> <a href="#" onclick="copyReferralMsg('${rec.id}');return false;">複製推薦連結</a></div>`:''}</div>
     <div class="field full"><label>其他備註</label><textarea id="af_other">${esc(rec.other||'')}</textarea></div>
     <div class="field full"><label>🏷️ 老客戶 999 回訪優惠</label>${rec.oldClient?'<div style="font-size:14.5px; color:#5B8A3C;">✅ 已套用老客戶 9 折（每位客戶只能用一次）</div>':'<label style="display:flex; align-items:center; gap:8px; font-weight:400;"><input type="checkbox" id="af_oldClient" style="width:auto;"> 勾選：這位是早期 999 時期的老客戶，回訪第一次享 9 折</label><div style="font-size:12.5px; color:#999; margin-top:4px;">勾選後按儲存，系統會自動把價格改成 9 折，並複製好應付金額訊息給你貼給客戶。不能跟 95 折優惠券疊加；善的力量、費用 0 的預約不適用。</div>'}</div>
     <div class="field full"><label>👥 代訂人 Email（選填）</label><input id="af_proxy" value="${esc(rec.proxyBooker||'')}" placeholder="這次是誰幫他預約／付款的？填那個人的 Email"><div style="font-size:12.5px; color:#999; margin-top:4px;">朋友 A 幫 B 預約時：上面「客戶姓名／Email」填 B 本人的資料（B 之後介紹別人才領得到券），這裡填 A 的 Email。B 的 Email 一定要填（B 的券、B 介紹別人的券都會寄到 B 的 Email）。B 的預約標記「已完成」後，系統會自動發一張 95 折券給 A。</div></div>
@@ -5271,6 +5275,7 @@ function openForm(id=null){
   `;
   if(!id) afUpdatePrice();
   afAssigned = null;
+  afToggleCampaignFields();
   document.getElementById('modalOverlay').classList.add('open');
 }
 /* 在已完成的預約列表按「📅 安排下一次」時，直接幫她開一筆「新增預約」，預先帶入同一位客戶的
@@ -5365,6 +5370,14 @@ async function saveAdminForm(){
     const re0 = document.getElementById('af_referrer'); if(re0) re0.value = '';
     const oe = document.getElementById('af_other'); const mark = '✅ 已同意免費活動條款（IG 已取得同意）';
     if(oe && oe.value.indexOf('已同意免費活動條款')<0) oe.value = (oe.value.trim() ? oe.value.trim()+'\n' : '') + mark;
+  }
+  if(selSvc && selSvc.isCampaign){
+    const re1 = document.getElementById('af_referrer'); if(re1) re1.value = '';
+    const oe2 = document.getElementById('af_other'), ig = String((document.getElementById('af_ig')||{}).value||'').trim().replace(/^@+/,'');
+    if(oe2){
+      const rest = oe2.value.split('\n').filter(l=>!/^\s*📷\s*IG帳號：/.test(l)).join('\n').trim();
+      oe2.value = (ig ? '📷 IG帳號：@'+ig+(rest?'\n':'') : '') + rest;
+    }
   }
   saveAdminFormCore();
   if(afAssigned){
