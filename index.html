@@ -1811,6 +1811,12 @@ function campaignStateOf(s){
   if(auto==='ended' || auto==='full') return auto;
   return 'open';
 }
+var DEFAULT_CAMPAIGN_HINT = '還沒有優惠碼？請至影片底下留言索取 https://www.instagram.com/reel/DgXaiG0zg_l/';
+/* 前台提示文字：文字裡的網址會自動變成可以直接點的連結（顯示成「👉 點我前往」），網址後面的追蹤參數（? 之後）會自動拿掉讓連結更短 */
+function campaignHintHtml(s){
+  const t = (s && s.campaignHint) ? s.campaignHint : DEFAULT_CAMPAIGN_HINT;
+  return esc(t).replace(/https?:\/\/[^\s<]+/g, u=>{ const clean = u.replace(/&amp;/g,'&').split('?')[0]; return '<a href="'+clean+'" target="_blank" rel="noopener" style="color:var(--gold-text); font-weight:800; text-decoration:underline;">👉 點我前往</a>'; });
+}
 function renderCampaignCards(){
   const sec = document.getElementById('campaignSection'); if(!sec) return;
   const list = campaignList();
@@ -1818,7 +1824,7 @@ function renderCampaignCards(){
   document.getElementById('campaignCardsWrap').innerHTML = list.map(s=>{
     const st = campaignStateOf(s);
     const btn = st==='open'
-      ? `<button class="btn" style="margin:14px 0 0; width:100%;" onclick="selectServiceAndScroll('${s.id}')">我有優惠碼，立即報名</button><p style="margin:8px 0 0; font-size:14px; color:#999; text-align:center; line-height:1.7;">${esc(s.campaignHint||'還沒有優惠碼？請私訊 Instagram 向我索取')}</p>`
+      ? `<button class="btn" style="margin:14px 0 0; width:100%;" onclick="selectServiceAndScroll('${s.id}')">我有優惠碼，立即報名</button><p style="margin:8px 0 0; font-size:14px; color:#999; text-align:center; line-height:1.7;">${campaignHintHtml(s)}</p>`
       : `<div style="margin:14px 0 0; padding:13px; border-radius:14px; background:#F2EEE6; color:#9A917F; font-weight:800; font-size:17px; text-align:center;">${st==='ended'?'已結束':'已額滿'}</div>`;
     return `<div class="service-card"${st==='open'?'':' style="opacity:.85;"'}>
       <div class="card-title-row"><span class="card-number">🎁</span><span class="card-title">${esc(s.name)}</span></div>
@@ -2055,7 +2061,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-03-158';
+const SITE_VERSION = 'v2026-12-03-159';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -6009,7 +6015,7 @@ function openServiceEdit(id){
       <div class="field"><label>每位諮詢時長（分鐘，系統用來算佔用的時段）</label><input id="camp_minutes" type="number" min="5" step="5" value="${s.campaignMinutes||45}"></div>
       <div class="field"><label>限額（名額）</label><input id="camp_quota" type="number" min="1" value="${s.campaignQuota||30}"></div>
       <div class="field full"><label>客戶送出報名後，超過幾分鐘還沒傳代碼到官方 LINE，就自動取消（名額和優惠碼會自動釋出；填 0＝不自動取消。逾時取消後，客戶用的那組優惠碼會失效，客戶要再報名得換新的碼）</label><input id="camp_autocancel" type="number" min="0" step="5" value="${(s.campaignAutoCancelMin===undefined||s.campaignAutoCancelMin===null||s.campaignAutoCancelMin==='')?10:s.campaignAutoCancelMin}"></div>
-      <div class="field full"><label>前台按鈕下方的提示（選填）</label><input id="camp_hint" value="${esc(s.campaignHint||'')}" placeholder="預設：還沒有優惠碼？請私訊 Instagram 向我索取"></div>
+      <div class="field full"><label>前台按鈕下方的提示（選填）</label><input id="camp_hint" value="${esc(s.campaignHint||'')}" placeholder="預設：還沒有優惠碼？請至影片底下留言索取 （網址會自動變成可點的連結）"></div>
       <div class="field full"><label>預約成功後，LINE 自動回覆的「注意事項」（空白＝使用預設）</label><textarea id="camp_notice" rows="5" placeholder="📌 注意事項&#10;・…">${esc(s.campaignNotice||'')}</textarea></div>
       <div class="field full"><label>報名前客戶必須勾選同意的說明（空白＝使用預設說明）</label><textarea id="camp_terms" rows="5" placeholder="${esc(DEFAULT_CAMPAIGN_TERMS)}">${esc(s.campaignTerms||'')}</textarea></div>
       <div class="field full"><label style="display:flex; align-items:flex-start; gap:8px; font-size:14.5px; cursor:pointer;"><input type="checkbox" id="camp_block" ${s.campaignBlockUsed?'checked':''} style="margin-top:4px;"> <span>以前用過免費名額的人，這一波不能報名（前台只會顯示「這次名額已額滿」，不會告訴他原因）。不勾＝仍可報名，但報名名單會標示他以前用過，由你決定要不要處理。</span></label></div>`);
