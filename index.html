@@ -2063,7 +2063,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-03-145';
+const SITE_VERSION = 'v2026-12-03-146';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -5375,6 +5375,8 @@ async function saveAdminForm(){
     }
     afAssigned = {cid:selSvc.id, serviceName:res.serviceName||selSvc.name, promo:res.promo};
     document.getElementById('af_price').value = 0;
+    const oe = document.getElementById('af_other'); const mark = '✅ 已同意免費活動條款（IG 已取得同意）';
+    if(oe && oe.value.indexOf('已同意免費活動條款')<0) oe.value = (oe.value.trim() ? oe.value.trim()+'\n' : '') + mark;
   }
   saveAdminFormCore();
   if(afAssigned){
