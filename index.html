@@ -1004,7 +1004,7 @@ function getLinkParam(name){
         <div class="panel">
           <h3>服務方案管理</h3>
           <div id="serviceSettingsList"></div>
-          <button class="btn btn-outline" style="margin:12px 0 0; width:auto; padding:9px 16px; font-size:15px; border-color:#E5C14D; color:#7a5a00;" onclick="addCampaign()">🎁 ＋ 新增限時限額活動（免費名額）</button>
+          <button class="btn btn-outline" style="margin:12px 0 0; width:auto; padding:9px 16px; font-size:15px; border-color:#E5C14D; color:#7a5a00;" onclick="addCampaign()">🎁 ＋ 新增限時限額活動</button>
           <div style="font-size:13.5px; color:#999; margin-top:6px; line-height:1.7;">免費活動也是服務項目之一，會出現在上面的清單裡，一樣能上下移、暫時隱藏、複製卡片連結、刪除；優惠碼產生器和報名名單在活動項目下方。</div>
           <div class="admin-field-grid" style="margin-top:12px;">
             <div class="field"><label>服務名稱（含時長）</label><input id="newSvcName" placeholder="例如：塔羅讀心 / 20分鐘"></div>
@@ -1810,6 +1810,13 @@ function campaignStateOf(s){
   if(auto==='ended' || auto==='full') return auto;
   return 'open';
 }
+/* 優惠類型：free＝免費、98／95／90＝折扣、custom＝自填文字。折扣類型的付款流程還沒開放（見 Code.gs），目前只有免費會走自動確認 */
+function campaignOfferLabel(s){
+  const o = (s && s.campaignOffer) || 'free';
+  if(o==='free') return '免費';
+  if(o==='98') return '98折'; if(o==='95') return '95折'; if(o==='90') return '9折';
+  return (s && s.campaignOfferText) ? s.campaignOfferText : '限時優惠';
+}
 var DEFAULT_CAMPAIGN_HINT = '還沒有優惠碼？請至影片底下留言索取 https://www.instagram.com/reel/DgXaiG0zg_l/';
 /* 前台提示文字：文字裡的網址會自動變成可以直接點的連結（顯示成「👉 點我前往」），網址後面的追蹤參數（? 之後）會自動拿掉讓連結更短 */
 function campaignHintHtml(s){
@@ -1826,8 +1833,8 @@ function renderCampaignCards(){
       ? `<button class="btn" style="margin:14px 0 0; width:100%;" onclick="selectServiceAndScroll('${s.id}')">我有優惠碼，立即報名</button><p style="margin:8px 0 0; font-size:14px; color:#999; text-align:center; line-height:1.7;">${campaignHintHtml(s)}</p>`
       : `<div style="margin:14px 0 0; padding:13px; border-radius:14px; background:#F2EEE6; color:#9A917F; font-weight:800; font-size:17px; text-align:center;">${st==='ended'?'已結束':'已額滿'}</div>`;
     return `<div class="service-card"${st==='open'?'':' style="opacity:.85;"'}>
-      <div class="card-title-row"><span class="card-number">🎁</span><span class="card-title">限時限額活動</span></div>
-      <div class="card-price" style="white-space:normal; line-height:1.5;">${esc(s.name)}</div>
+      <div class="card-title-row" style="align-items:center;"><span class="card-number">🎁</span><span class="card-title" style="flex:0 1 auto;">限時限額活動</span><span class="card-price" style="margin:0 0 0 4px;">${esc(campaignOfferLabel(s))}</span></div>
+      <div style="font-size:16.5px; font-weight:700; color:var(--brown); line-height:1.6; margin:4px 0 8px;">${esc(s.name)}</div>
       ${s.subtitle?`<div class="card-subtitle">${esc(s.subtitle)}</div>`:''}
       <p class="card-desc">${richText(s.desc||'')}</p>
       ${s.note?`<p class="card-note">${richText(s.note)}</p>`:''}
@@ -1846,7 +1853,7 @@ function refreshServiceSelectOptions(){
 function serviceOptionsHTML(){
   let h = visibleServices().map(s=>{ const pl=servicePriceLabel(s); return `<option value="${s.id}">${esc(s.name)}${pl?`（${pl}）`:''}</option>`; }).join('');
   const camps = campaignList().filter(c=>campaignStateOf(c)==='open');
-  if(camps.length) h += `<optgroup label="限時限額活動">` + camps.map(c=>`<option value="${c.id}">🎁 ${esc(c.name)}（免費・需優惠碼）</option>`).join('') + `</optgroup>`;
+  if(camps.length) h += `<optgroup label="限時限額活動">` + camps.map(c=>`<option value="${c.id}">🎁 ${esc(c.name)}（${esc(campaignOfferLabel(c))}・需優惠碼）</option>`).join('') + `</optgroup>`;
   return h;
 }
 async function refreshCampaignStates(){
@@ -2060,7 +2067,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-03-160';
+const SITE_VERSION = 'v2026-12-03-162';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3496,6 +3503,11 @@ function addCampaign(){
   openServiceEdit(id);
 }
 /* 編輯視窗裡選了「套用哪個方案」→ 自動帶入該方案的資訊（之後仍可自己改） */
+function campOfferChanged(){
+  const v = document.getElementById('camp_offer').value;
+  const w = document.getElementById('camp_offerTextWrap'); if(w) w.style.display = v==='custom' ? '' : 'none';
+  const m = document.getElementById('camp_offerWarn'); if(m) m.style.display = v==='free' ? 'none' : '';
+}
 function campApplyPlan(){
   const sel = document.getElementById('svc_basePlan'); if(!sel || !sel.value) return;
   const b = services.find(x=>x.id===sel.value); if(!b) return;
@@ -6011,6 +6023,10 @@ function openServiceEdit(id){
     if(pe){ pe.value = 0; pe.disabled = true; } if(fe){ fe.checked = true; fe.disabled = true; }
     document.getElementById('svcModalFields').insertAdjacentHTML('beforeend', `
       <div style="grid-column:1/-1; margin-top:6px; padding-top:14px; border-top:1px dashed #EADFC8; font-weight:800; color:var(--brown);">🎁 活動設定</div>
+      <div class="field"><label>優惠類型</label>
+        <select id="camp_offer" onchange="campOfferChanged()">${[['free','免費'],['98','98 折'],['95','95 折'],['90','9 折'],['custom','自填']].map(o=>`<option value="${o[0]}" ${((s.campaignOffer||'free')===o[0])?'selected':''}>${o[1]}</option>`).join('')}</select></div>
+      <div class="field" id="camp_offerTextWrap" style="display:${(s.campaignOffer==='custom')?'':'none'};"><label>自填的優惠文字（會顯示在前台標籤，例如：買一送一）</label><input id="camp_offerText" value="${esc(s.campaignOfferText||'')}" placeholder="例如：買一送一"></div>
+      <div class="field full" id="camp_offerWarn" style="display:${((s.campaignOffer||'free')==='free')?'none':''}; background:#FFF4E5; color:#9A5B00; border-radius:10px; padding:10px 12px; font-size:14px; line-height:1.7;">⚠️ 折扣活動的付款流程還沒開放：目前只有「免費」會走自動確認。選折扣類型時，系統會先把這個活動設為「前台隱藏」、也不接受報名，等折扣流程做好再開放。</div>
       <div class="field"><label>每位諮詢時長（分鐘，系統用來算佔用的時段）</label><input id="camp_minutes" type="number" min="5" step="5" value="${s.campaignMinutes||45}"></div>
       <div class="field"><label>限額（名額）</label><input id="camp_quota" type="number" min="1" value="${s.campaignQuota||30}"></div>
       <div class="field full"><label>客戶送出報名後，超過幾分鐘還沒傳代碼到官方 LINE，就自動取消（名額和優惠碼會自動釋出；填 0＝不自動取消。逾時取消後，客戶用的那組優惠碼會失效，客戶要再報名得換新的碼）</label><input id="camp_autocancel" type="number" min="0" step="5" value="${(s.campaignAutoCancelMin===undefined||s.campaignAutoCancelMin===null||s.campaignAutoCancelMin==='')?10:s.campaignAutoCancelMin}"></div>
@@ -6056,6 +6072,10 @@ function saveSvcModal(){
       const mi = Number((document.getElementById('camp_minutes')||{}).value)||0, qu = Number((document.getElementById('camp_quota')||{}).value)||0;
       if(mi<5){ toast('請輸入諮詢時長（分鐘）'); return; }
       if(qu<1){ toast('請輸入限額（至少 1）'); return; }
+      s.campaignOffer = (document.getElementById('camp_offer')||{}).value || 'free';
+      s.campaignOfferText = s.campaignOffer==='custom' ? String((document.getElementById('camp_offerText')||{}).value||'').trim() : '';
+      if(s.campaignOffer==='custom' && !s.campaignOfferText){ toast('請輸入自填的優惠文字'); return; }
+      if(s.campaignOffer!=='free'){ s.hidden = true; alert('已先把這個活動設為「前台隱藏」：折扣活動的付款流程還沒開放，目前不接受報名。等折扣流程做好後，再取消隱藏就能開放。'); }
       s.campaignMinutes = mi; s.campaignQuota = qu;
       { const ac = Number((document.getElementById('camp_autocancel')||{}).value); s.campaignAutoCancelMin = (isNaN(ac)||ac<0) ? 10 : ac; }
       s.campaignHint = document.getElementById('camp_hint').value.trim();
@@ -6085,6 +6105,7 @@ function saveSvcModal(){
     if(amEl) s.allowedMethods = amEl.value.split(/[、,，]/).map(m=>m.trim()).filter(Boolean);
     const hiddenEl = document.getElementById('svc_hidden');
     if(hiddenEl) s.hidden = hiddenEl.checked;
+    if(s.isCampaign && s.campaignOffer && s.campaignOffer!=='free') s.hidden = true;
     const allowAddonsEl = document.getElementById('svc_allowAddons');
     if(allowAddonsEl) s.allowAddons = allowAddonsEl.checked;
     if(s.isCampaign) s.allowAddons = false;
