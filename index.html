@@ -2055,7 +2055,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-03-156';
+const SITE_VERSION = 'v2026-12-03-158';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -2181,7 +2181,7 @@ function publicFieldsHTML(){
     <div class="field" id="campaignCodeWrap" style="display:none;"><label>優惠碼 <span class="req">*</span></label><input id="pf_promo" placeholder="請輸入你收到的優惠碼" autocomplete="off" autocapitalize="characters"><div style="font-size:13.5px; color:#999; margin-top:4px; line-height:1.6;">每組優惠碼限一人使用一次。</div>
       <label style="margin-top:12px; display:block;">你的 Instagram 帳號 <span class="req">*</span></label><input id="pf_ig" placeholder="例如：@your_ig_name" autocomplete="off" autocapitalize="none"><div style="font-size:13.5px; color:#999; margin-top:4px; line-height:1.6;">請輸入你在 IG 私訊我時使用的帳號，方便我核對。</div>
       <div id="pf_termsBox" style="margin-top:12px; padding:12px 14px; border-radius:12px; background:#FFF8E8; border:1px solid #F0DFA8; font-size:14px; line-height:1.8; color:#6b5a1e; white-space:pre-line;"></div>
-      <label style="display:flex; align-items:flex-start; gap:8px; margin-top:8px; cursor:pointer; font-size:15px;"><input type="checkbox" id="pf_terms" style="margin-top:5px;"><span>我已閱讀並同意以上兩點 <span class="req">*</span></span></label></div>
+      <label style="display:flex; align-items:flex-start; gap:8px; margin-top:8px; cursor:pointer; font-size:15px;"><input type="checkbox" id="pf_terms" style="margin-top:5px;"><span>我已閱讀並同意以上說明 <span class="req">*</span></span></label></div>
     <div class="field" id="tierFieldWrap" style="display:none;"><label>請選擇方案 <span class="req">*</span></label><select id="pf_tier" onchange="updatePricePreview(); updateQuestionField(); checkChakraTierNotice(); checkMultiSessionTierNotice(); if(document.getElementById('pf_date').value) loadSlotsForDate();"></select></div>
     <div class="field full" id="chakraCheckWrap" style="display:none;">
       <label id="chakraCheckLabel">請勾選你想療癒的脈輪 <span class="req">*</span></label>
@@ -3065,7 +3065,7 @@ async function reviewBooking(){
       return;
     }
     if(!(document.getElementById('pf_terms')||{}).checked){
-      toast('請先勾選同意活動的兩點說明');
+      toast('請先勾選同意活動說明');
       const te = document.getElementById('pf_terms'); if(te){ te.scrollIntoView({behavior:'smooth', block:'center'}); }
       return;
     }
@@ -3147,7 +3147,7 @@ function showBookingReview(b){
       <div><b>時間：</b>${esc(dtStr)}</div>
       <div><b>諮詢方式：</b>${esc(b.method)}</div>
       ${b.price>0?`<div id="reviewFeeLine"><b>費用：</b>NT$${Number(b.price).toLocaleString()}</div>`:''}
-      ${b.campaignId?`<div><b>活動：</b>🎁 免費名額（不需要匯款）</div>`:''}
+      ${b.campaignId?`<div><b>活動：</b>🎁 免費名額（不需要匯款）</div><div style="color:#b25; font-weight:700; margin-top:6px; line-height:1.7;">⚠️ 送出後，預約成功就無法改期，也不能取消，請再確認一次日期與時間。</div>`:''}
       ${b.question?`<div><b>想諮詢的問題：</b>${esc(b.question)}</div>`:''}
       ${b.other?`<div><b>其他備註：</b>${esc(b.other)}</div>`:''}
       ${b.referrer?`<div><b>介紹人：</b>${esc(b.referrer)}</div>`:''}
@@ -3547,9 +3547,9 @@ async function campAddCodes(cid){
   renderCampaignAdmin();
 }
 /* ===== 活動上線前就報名的人：手動補登為免費名額 ===== */
-var DEFAULT_CAMPAIGN_TERMS = '參加免費名額，需要同意以下兩點：\n1. 諮詢過程中的部分影片片段（例如：驚訝的反應、點頭被說中的畫面等）可作為商業用途使用；如果有過於隱私、不願公開的內容，可以事先跟我討論。\n2. 諮詢結束後，請寫一則感謝作為回饋。';
+var DEFAULT_CAMPAIGN_TERMS = '參加免費名額，需要同意以下幾點：\n1. 諮詢過程中的部分影片片段（例如：驚訝的反應、點頭被說中的畫面等）可作為商業用途使用；如果有過於隱私、不願公開的內容，可以事先跟我討論。\n2. 諮詢結束後，請寫一則感謝作為回饋。\n3. 預約成功後無法改期，也不能取消（名額已經幫你保留了），請先確認好時間再送出預約。';
 function campaignTermsOf(s){ return (s && s.campaignTerms) ? s.campaignTerms : DEFAULT_CAMPAIGN_TERMS; }
-const DEFAULT_CAMPAIGN_NOTICE = '📌 注意事項\n・我會在預約前一天與前 1 小時再提醒你\n・請在預約時間準時上線，並先把想問的問題準備好\n・預約成功後無法改期，也不能取消（因為名額已經幫你保留了），請先確認好時間再預約\n・這是活動名額，無故未出席會影響之後的報名資格\n・再提醒你，報名時你已同意：部分諮詢影片（如驚訝的反應、點頭被說中的畫面）可作商業用途（太隱私的內容可以先跟我討論），並在諮詢後寫一則感謝作為回饋';
+const DEFAULT_CAMPAIGN_NOTICE = '📌 注意事項\n・我會在預約前一天與前 1 小時再提醒你\n・請在預約時間準時上線，並先把想問的問題準備好\n・這是活動名額，無故未出席會影響之後的報名資格\n・再次溫馨小提醒，報名時你已同意：部分諮詢影片（如驚訝的反應、點頭被說中的畫面）可作商業用途（太隱私的內容可以先跟我討論），並在諮詢後寫一則感謝作為回饋唷!';
 /* 編輯預約時選到免費活動項目 → 多一個優惠碼欄；儲存時把這筆綁成免費名額 */
 let afAssigned = null;
 function afServiceChanged(){ afUpdatePrice(); afToggleCampaignFields(); }
@@ -6011,7 +6011,7 @@ function openServiceEdit(id){
       <div class="field full"><label>客戶送出報名後，超過幾分鐘還沒傳代碼到官方 LINE，就自動取消（名額和優惠碼會自動釋出；填 0＝不自動取消。逾時取消後，客戶用的那組優惠碼會失效，客戶要再報名得換新的碼）</label><input id="camp_autocancel" type="number" min="0" step="5" value="${(s.campaignAutoCancelMin===undefined||s.campaignAutoCancelMin===null||s.campaignAutoCancelMin==='')?10:s.campaignAutoCancelMin}"></div>
       <div class="field full"><label>前台按鈕下方的提示（選填）</label><input id="camp_hint" value="${esc(s.campaignHint||'')}" placeholder="預設：還沒有優惠碼？請私訊 Instagram 向我索取"></div>
       <div class="field full"><label>預約成功後，LINE 自動回覆的「注意事項」（空白＝使用預設）</label><textarea id="camp_notice" rows="5" placeholder="📌 注意事項&#10;・…">${esc(s.campaignNotice||'')}</textarea></div>
-      <div class="field full"><label>報名前客戶必須勾選同意的說明（空白＝使用預設兩點）</label><textarea id="camp_terms" rows="5" placeholder="${esc(DEFAULT_CAMPAIGN_TERMS)}">${esc(s.campaignTerms||'')}</textarea></div>
+      <div class="field full"><label>報名前客戶必須勾選同意的說明（空白＝使用預設說明）</label><textarea id="camp_terms" rows="5" placeholder="${esc(DEFAULT_CAMPAIGN_TERMS)}">${esc(s.campaignTerms||'')}</textarea></div>
       <div class="field full"><label style="display:flex; align-items:flex-start; gap:8px; font-size:14.5px; cursor:pointer;"><input type="checkbox" id="camp_block" ${s.campaignBlockUsed?'checked':''} style="margin-top:4px;"> <span>以前用過免費名額的人，這一波不能報名（前台只會顯示「這次名額已額滿」，不會告訴他原因）。不勾＝仍可報名，但報名名單會標示他以前用過，由你決定要不要處理。</span></label></div>`);
   }
   document.getElementById('svcModalOverlay').classList.add('open');
