@@ -2067,7 +2067,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-03-162';
+const SITE_VERSION = 'v2026-12-07-163';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3586,11 +3586,15 @@ async function afFillPromoCodes(cid){
   const dl = document.getElementById('af_promoList'); if(!dl) return;
   dl.innerHTML = (campaignAdminData.codes||[]).filter(x=>x.cid===cid && !x.used).map(x=>`<option value="${esc(x.code)}">${x.sent?'已發出':'還沒發'}</option>`).join('');
 }
+function larkNoteText(method){
+  if(String(method||'').indexOf('面對面')!==-1) return '';
+  return '📹 我們是使用 Lark 的 App 視訊諮詢，不需要下載，當天前 5 分鐘系統會發連結給你，只需要點進去輸入 Email 及稱呼就可以了。';
+}
 function buildCampaignSuccessText(r, svc){
   const notice = (svc && svc.campaignNotice) ? svc.campaignNotice : DEFAULT_CAMPAIGN_NOTICE;
   const d = new Date(r.datetime);
   const when = isNaN(d) ? '' : String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
-  return '🎉 預約成功！\n你的免費名額已經幫你確認好了 💛\n' + (svc ? '🎁 活動：'+String(svc.name).split('/')[0].trim()+'\n' : '') + (when ? '🕒 預約時間：'+when+'\n' : '') + '\n' + notice + '\n\n🔑 代碼：' + r.code;
+  return '🎉 預約成功！\n你的免費名額已經幫你確認好了 💛\n' + (svc ? '🎁 活動：'+String(svc.name).split('/')[0].trim()+'\n' : '') + (when ? '🕒 預約時間：'+when+'\n' : '') + (larkNoteText(r.method) ? '\n'+larkNoteText(r.method)+'\n' : '') + '\n' + notice + '\n\n🔑 代碼：' + r.code;
 }
 function buildCampaignEmailBody(r, svc){
   const lineUrl = (typeof lineLink==='string' && lineLink) ? lineLink : '';
@@ -5597,6 +5601,7 @@ function buildBookingSuccessText(r){
   ];
   if(r.method) lines.push(`📞 諮詢方式：${r.method}`);
   if(Number(r.price)>0) lines.push(`💰 費用：NT$${Number(r.price).toLocaleString()}`);
+  if(larkNoteText(r.method)) lines.push('', larkNoteText(r.method));
   if(r.lineUserId){
     // 已經綁定官方LINE（客戶傳過代碼，或你已手動綁定）：不用再請他回傳代碼
     lines.push('', '預約前一天和前 1 小時，系統會自動提醒你，諮詢後也會有後續的關心訊息 🙏');
