@@ -1797,6 +1797,8 @@ function visibleServices(){ return services.filter(s=>!s.hidden && !s.isCampaign
    前台最下方另外顯示「限時限額活動」區塊。優惠碼不在前台，只存在雲端試算表。 */
 let campaignStates = {};   // 後端算出的狀態：{活動id:'open'|'full'|'ended'}
 /* 活動的「實際預約項目名稱」：名稱本身沒有「OO分鐘」時，自動補上後台設定的時長，系統才算得出佔用時段 */
+/* 後台下拉選單用的名稱：限時限額活動跟一般方案可能同名，前面加註才分得出來 */
+function adminSvcLabel(s){ return s ? (s.isCampaign ? '🎁 限時限額活動（' + s.name + '）' : s.name) : ''; }
 function campaignFullName(svc){
   if(!svc || !svc.isCampaign) return svc ? svc.name : '';
   return /\d+\s*分鐘/.test(svc.name) ? svc.name : (svc.name + '（' + (Number(svc.campaignMinutes)||45) + '分鐘）');
@@ -2067,7 +2069,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-08-165';
+const SITE_VERSION = 'v2026-12-08-166';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -2863,12 +2865,18 @@ async function refreshAvailabilityInBackground(dateStr, seq){
 /* ---------- 每日限定名額：某一天、某個項目（或全部項目）只開放 N 名 ----------
    名額算「待確認＋已確認」的預約（取消就會釋出）。資料存在 availability.dayQuotas，跟封鎖一樣經設定同步到雲端。 */
 function dayQuotaList(){ return Array.isArray(availability.dayQuotas) ? availability.dayQuotas : []; }
-/* 預約紀錄的項目文字 → 對應到哪個服務（取名稱最長的那個，避免「脈輪療癒」跟「脈輪療癒 3次」混在一起） */
+/* 預約紀錄的項目文字 → 對應到哪個服務（取名稱最長的那個，避免「脈輪療癒」跟「脈輪療癒 3次」混在一起）。
+   限時限額活動可能跟一般方案同名，所以活動的預約一律用「#C:活動id」表示（後端回傳也是這個格式），
+   一般名稱只對一般方案，兩邊的名額分開算。 */
 function svcIdOfName(name){
+  name = String(name||'');
+  if(name.indexOf('#C:')===0) return name.slice(3);
   let best = null;
-  services.forEach(s=>{ if(s.name && name && String(name).indexOf(s.name)===0 && (!best || s.name.length>best.name.length)) best = s; });
+  services.forEach(s=>{ if(!s.isCampaign && s.name && name.indexOf(s.name)===0 && (!best || s.name.length>best.name.length)) best = s; });
   return best ? best.id : '';
 }
+/* 一筆預約紀錄在名額計算裡的 key：活動預約用 #C:活動id，其他用項目文字 */
+function quotaKeyOfRecord(r){ return r.campaignId ? ('#C:' + r.campaignId) : (r.serviceName||''); }
 function quotaRulesFor(dateStr, svcId){ return dayQuotaList().filter(q=>q.date===dateStr && (!q.svcId || q.svcId===svcId)); }
 /* counts：{ 項目文字: 筆數 }（後端回傳的 svc），算出這條規則已用掉幾名 */
 function quotaUsed(q, counts){
@@ -2879,7 +2887,7 @@ function quotaUsed(q, counts){
 function quotaSvcLabel(q){
   if(!q.svcId) return '全部項目';
   const s = services.find(x=>x.id===q.svcId);
-  return s ? s.name.split('/')[0].trim() : '（已刪除的項目）';
+  return s ? adminSvcLabel(s) : '（已刪除的項目）';
 }
 async function loadSlotsForDate(){
   selectedSlotHour = null;
@@ -2946,7 +2954,7 @@ async function loadSlotsForDate(){
       svcCounts = {};
       records.forEach(r=>{
         if((r.datetime||'').slice(0,10)===dateStr){
-          if(r.status==='已確認' || r.status==='待確認') svcCounts[r.serviceName||''] = (svcCounts[r.serviceName||'']||0) + 1;
+          if(r.status==='已確認' || r.status==='待確認'){ const qk = quotaKeyOfRecord(r); svcCounts[qk] = (svcCounts[qk]||0) + 1; }
           const h = Number((r.datetime||'').slice(11,13)), mi = Number((r.datetime||'').slice(14,16))||0;
           const start = h*60+mi;
           const addonMin = (r.addonNames||[]).reduce((sum,n)=>sum+getDurationMinutes(n),0);
@@ -5315,7 +5323,7 @@ function openForm(id=null){
   editingId=id;
   const rec = id ? records.find(r=>r.id===id) : {};
   document.getElementById('modalTitle').textContent = id ? '編輯預約' : '新增預約';
-  const svcOptions = services.map(s=>`<option value="${s.id}" ${rec.serviceId===s.id?'selected':''}>${s.isCampaign?'🎁 免費限時活動｜':''}${esc(s.name)}</option>`).join('');
+  const svcOptions = services.map(s=>`<option value="${s.id}" ${rec.serviceId===s.id?'selected':''}>${esc(adminSvcLabel(s))}</option>`).join('');
   const methodOptions = methods.map(m=>`<option value="${m}" ${rec.method===m?'selected':''}>${m}</option>`).join('');
   const statusOptions = STATUSES.map(s=>`<option value="${s}" ${rec.status===s?'selected':''}>${s}</option>`).join('');
   document.getElementById('adminFormFields').innerHTML = `
@@ -5354,7 +5362,7 @@ function openFollowupForm(sourceId){
   const src = records.find(r=>r.id===sourceId); if(!src) return;
   editingId = null;
   document.getElementById('modalTitle').textContent = '安排下一次療癒｜' + src.name;
-  const svcOptions = services.map(s=>`<option value="${s.id}" ${src.serviceId===s.id?'selected':''}>${s.isCampaign?'🎁 免費限時活動｜':''}${esc(s.name)}</option>`).join('');
+  const svcOptions = services.map(s=>`<option value="${s.id}" ${src.serviceId===s.id?'selected':''}>${esc(adminSvcLabel(s))}</option>`).join('');
   const methodOptions = methods.map(m=>`<option value="${m}" ${src.method===m?'selected':''}>${m}</option>`).join('');
   const statusOptions = STATUSES.map(s=>`<option value="${s}" ${s==='已確認'?'selected':''}>${s}</option>`).join('');
   const followupNote = `接續 ${fmtDt(src.datetime)} 的療癒（上一次預約代碼：${src.code||'無'}）。如果這次也需要另外收費，記得改價格。`;
@@ -5943,7 +5951,7 @@ let blkY = null, blkM = null, blkDate = null;
 function blkInitSvcSelect(){
   const sel = document.getElementById('blkSvc'); if(!sel) return;
   const cur = sel.value;
-  sel.innerHTML = services.filter(x=>!x.isCharity).map(x=>`<option value="${x.id}">${x.isCampaign?'🎁 免費限時活動｜':''}${esc(x.name)}</option>`).join('');
+  sel.innerHTML = services.filter(x=>!x.isCharity).map(x=>`<option value="${x.id}">${esc(adminSvcLabel(x))}</option>`).join('');
   if(cur && Array.from(sel.options).some(o=>o.value===cur)) sel.value = cur;
 }
 function blkDuration(){
@@ -6036,14 +6044,14 @@ function blkRenderSlots(){
 }
 /* 後台：這一天的「限定名額」設定區（選項目＋名額，滿了前台就顯示額滿） */
 function blkQuotaHtml(ds, books){
-  const counts = {};
-  books.forEach(r=>{ counts[r.serviceName||''] = (counts[r.serviceName||'']||0) + 1; });
   const rules = dayQuotaList().map((q,i)=>({q,i})).filter(x=>x.q.date===ds);
   const list = rules.length ? rules.map(({q,i})=>{
-    const used = quotaUsed(q, counts), cap = Number(q.cap)||0, full = used>=cap;
-    return `<div class="settings-item" style="flex-wrap:wrap; gap:6px;"><div><b>${esc(quotaSvcLabel(q))}</b>　限 ${cap} 名　<span style="color:${full?'#B0463A':'#6E9B74'}; font-weight:700;">已預約 ${used} 名${full?'（額滿）':'，還剩 '+(cap-used)+' 名'}</span></div><button onclick="blkRemoveQuota(${i})">刪除</button></div>`;
+    const who = books.filter(r=>!q.svcId || svcIdOfName(quotaKeyOfRecord(r))===q.svcId);
+    const used = who.length, cap = Number(q.cap)||0, full = used>=cap;
+    const names = who.length ? `<span style="font-size:13px; color:#999;">（${who.map(r=>esc(r.name||'')).join('、')}）</span>` : '';
+    return `<div class="settings-item" style="flex-wrap:wrap; gap:6px;"><div><b>${esc(quotaSvcLabel(q))}</b>　限 ${cap} 名　<span style="color:${full?'#B0463A':'#6E9B74'}; font-weight:700;">已預約 ${used} 名${full?'（額滿）':'，還剩 '+(cap-used)+' 名'}</span>${names}</div><button onclick="blkRemoveQuota(${i})">刪除</button></div>`;
   }).join('') : '<p style="font-size:14px; color:#999; margin:4px 0;">這一天還沒有設定限定名額（不設定＝照平常規則）</p>';
-  const opts = '<option value="">全部項目（這天總共只收幾位）</option>' + services.filter(x=>!x.isCharity).map(x=>`<option value="${x.id}">${x.isCampaign?'🎁 ':''}${esc(x.name.split('/')[0].trim())}</option>`).join('');
+  const opts = '<option value="">全部項目（這天總共只收幾位）</option>' + services.filter(x=>!x.isCharity).map(x=>`<option value="${x.id}">${esc(adminSvcLabel(x))}</option>`).join('');
   return `<div style="margin-top:14px; padding-top:12px; border-top:1px dashed #EADFC8;">
     <b style="font-size:15.5px;">🎟️ 這天限定名額</b>
     <div style="font-size:13.5px; color:#999; margin:4px 0 8px; line-height:1.6;">選一個項目、填名額，這一天那個項目的預約（待確認＋已確認都算，取消會釋出）達到名額，前台就會整天顯示「額滿」。</div>
