@@ -415,6 +415,9 @@ p {
 .slot-btn.pending-slot.selected{ background:linear-gradient(135deg,#8FA089,#B4C8AE); color:#fff; border-color:#8FA089; }
 .slot-btn.charity-slot{ background:#FFF3D6; color:#A67C2E; border-color:var(--gold-border); font-weight:900; }
 .slot-btn.charity-slot.selected{ background:linear-gradient(135deg,#C6A85A,#E5C97A); color:#2C2C2C; }
+.slot-btn.blk{ background:#F6D9D3; color:#B0463A; border-color:#E3A99F; }
+.dp-day.dp-blocked{ background:#F6D9D3; color:#B0463A; border-color:#E3A99F; }
+.dp-day.dp-hasbook::after{ content:''; display:block; width:6px; height:6px; border-radius:50%; background:#C9A84C; margin:0 auto; }
 .slot-btn.past{ background:#F0EDE6; color:#C7C2B6; border-color:#E8E4D9; cursor:not-allowed; }
 .slot-hint{ font-size:16px; color:#999; margin-top:6px; }
 #bookingAnchor{scroll-margin-top:20px;}
@@ -979,22 +982,17 @@ function getLinkParam(name){
           <button class="btn btn-outline" style="margin:12px 0 0; width:auto; padding:9px 16px; font-size:15px;" onclick="saveAvailabilityBasic()">儲存時段設定</button>
 
           <div style="margin-top:20px; padding-top:16px; border-top:1px dashed #EADFC8;">
-            <h3 style="margin-bottom:8px;">手動封鎖整天</h3>
-            <div class="admin-field-grid">
-              <div class="field full"><label>選擇日期</label><input id="newBlockedDate" type="date"></div>
-            </div>
-            <button class="btn btn-outline" style="margin:10px 0 12px; width:auto; padding:9px 16px; font-size:15px;" onclick="addBlockedDate()">＋ 封鎖這一天</button>
-            <div id="blockedDatesList"></div>
-          </div>
-
-          <div style="margin-top:20px; padding-top:16px; border-top:1px dashed #EADFC8;">
-            <h3 style="margin-bottom:8px;">手動封鎖單一時段</h3>
-            <div class="admin-field-grid">
-              <div class="field"><label>日期</label><input id="newBlockedSlotDate" type="date"></div>
-              <div class="field"><label>時段</label><select id="newBlockedSlotHour"></select></div>
-            </div>
-            <button class="btn btn-outline" style="margin:10px 0 12px; width:auto; padding:9px 16px; font-size:15px;" onclick="addBlockedSlot()">＋ 封鎖這個時段</button>
-            <div id="blockedSlotsList"></div>
+            <h3 style="margin-bottom:8px;">封鎖日期／時段</h3>
+            <p style="font-size:14.5px; color:#999; line-height:1.7; margin-bottom:10px;">畫面跟前台挑時段一樣：先點日曆上的日期，下面就會出現那一天的所有時段。<b>點一個時段＝封鎖</b>（前台客戶會看到「額滿」），<b>再點一次＝解除</b>。已經有人預約的時段會顯示名字，不能在這裡封鎖。</p>
+            <div class="field" style="margin-bottom:10px;"><label>用哪個服務的時長來排時段（跟客戶選那個服務時看到的一樣）</label><select id="blkSvc" onchange="blkRenderSlots()"></select></div>
+            <div id="blkCal" class="date-picker-panel" style="display:block; position:static; box-shadow:none; max-width:420px;"></div>
+            <div id="blkDayPanel" style="margin-top:14px;"></div>
+            <details style="margin-top:14px;"><summary style="cursor:pointer; font-weight:700; color:var(--brown);">📋 查看所有已封鎖的日期／時段（可在這裡解除）</summary>
+              <div style="margin-top:8px; font-weight:700;">整天封鎖</div>
+              <div id="blockedDatesList"></div>
+              <div style="margin-top:8px; font-weight:700;">單一時段封鎖</div>
+              <div id="blockedSlotsList"></div>
+            </details>
           </div>
         </div>
       </div>
@@ -2067,7 +2065,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-07-163';
+const SITE_VERSION = 'v2026-12-08-164';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -2943,6 +2941,7 @@ async function loadSlotsForDate(){
   if(document.getElementById('pf_date').value !== dateStr) return;
   // 手動封鎖的時段，也當作忙碌區間處理（每個封鎖時段視為佔用1小時）
   availability.blockedSlots.forEach(s=>{
+    if(String(s).endsWith('*')) return;   // 新格式（只封單一起始時間）在下面逐一時段判斷
     const [d2,hh] = s.split('|');
     if(d2===dateStr){
       const h = Number(hh.slice(0,2));
@@ -2988,7 +2987,8 @@ async function loadSlotsForDate(){
     // 善的力量是免費名額，不開放「候補」：只要已經有人登記（哪怕對方還沒付款），這個時段對「所有項目」
     // 都要直接視為額滿——不是只有現在選善的力量的人才看得到額滿，因為老師只有一位，不可能同時段服務兩個人
     // 另外善的力量固定時段整段都保留給它，不管當天有沒有人真的預約善的力量，其他方案一律視為額滿
-    const isFull = dayFull || overlapsConfirmed || overlapsPendingCharity || overlapsCharityReserved;
+    const blockedExact = availability.blockedSlots.includes(dateStr+'|'+hh+'*');   // 後台在日曆畫面點選封鎖的時段（只封這個起始時間）
+    const isFull = dayFull || overlapsConfirmed || overlapsPendingCharity || overlapsCharityReserved || blockedExact;
     const isPendingSlot = !isFull && overlapsPending;
     let cls = 'slot-btn';
     if(isPast) cls += ' past';
@@ -5875,13 +5875,10 @@ function renderAvailabilitySettings(){
   `).join('') : `<p style="font-size:14.5px; color:#999;">目前沒有封鎖任何一天</p>`;
 
   document.getElementById('blockedSlotsList').innerHTML = sortedSlots.length ? sortedSlots.map(s=>`
-    <div class="settings-item"><div><b>${esc(s.replace('|',' '))}</b></div><button onclick="removeBlockedSlot('${s}')">解除</button></div>
+    <div class="settings-item"><div><b>${esc(s.replace('|',' ').replace('*',''))}</b>${s.endsWith('*')?'':'<span style="font-size:13px; color:#999;">（整點，佔 1 小時）</span>'}</div><button onclick="removeBlockedSlot('${s}')">解除</button></div>
   `).join('') : `<p style="font-size:14.5px; color:#999;">目前沒有封鎖任何單一時段</p>`;
 
-  const hourSel = document.getElementById('newBlockedSlotHour');
-  let opts = '';
-  for(let h=availability.startHour; h<availability.endHour; h++){ opts += `<option value="${String(h).padStart(2,'0')}:00">${String(h).padStart(2,'0')}:00</option>`; }
-  hourSel.innerHTML = opts;
+  blkInitSvcSelect(); blkRenderCal(); blkRenderSlots();
 }
 function toggleAvailDay(day, checked){
   if(checked){ if(!availability.days.includes(day)) availability.days.push(day); }
@@ -5897,6 +5894,119 @@ function saveAvailabilityBasic(){
   availability.startHour = start; availability.endHour = end; availability.slotInterval = interval||30; availability.bufferMinutes = buffer>=0?buffer:15; availability.dailyCapacity = cap||1;
   saveAvailabilityLocal(availability); pushRemoteSettings(); renderAvailabilitySettings();
   toast('開放時段設定已儲存');
+}
+/* ---------- 後台：封鎖日期／時段（日曆＋時段，畫面跟前台挑時段一樣） ---------- */
+let blkY = null, blkM = null, blkDate = null;
+function blkInitSvcSelect(){
+  const sel = document.getElementById('blkSvc'); if(!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = services.filter(x=>!x.isCharity).map(x=>`<option value="${x.id}">${x.isCampaign?'🎁 免費限時活動｜':''}${esc(x.name)}</option>`).join('');
+  if(cur && Array.from(sel.options).some(o=>o.value===cur)) sel.value = cur;
+}
+function blkDuration(){
+  const sel = document.getElementById('blkSvc');
+  const svc = sel ? services.find(x=>x.id===sel.value) : null;
+  if(!svc) return 45;
+  if(svc.isCampaign && !/\d+\s*分鐘/.test(svc.name)) return Number(svc.campaignMinutes)||45;
+  return getDurationMinutes(svc.name) || 45;
+}
+function blkNav(d){
+  blkM += d; if(blkM>11){ blkM=0; blkY++; } if(blkM<0){ blkM=11; blkY--; }
+  blkRenderCal();
+}
+function blkBookingsOn(dateStr){
+  return records.filter(r=>(r.datetime||'').slice(0,10)===dateStr && (r.status==='已確認'||r.status==='待確認'));
+}
+function blkRenderCal(){
+  const box = document.getElementById('blkCal'); if(!box) return;
+  const now = new Date();
+  if(blkY===null){ blkY = now.getFullYear(); blkM = now.getMonth(); }
+  const todayStr = toLocalDateStr(now);
+  const first = new Date(blkY, blkM, 1), daysInMonth = new Date(blkY, blkM+1, 0).getDate();
+  const isThisMonth = (blkY===now.getFullYear() && blkM===now.getMonth());
+  let html = `<div class="dp-header"><button type="button" onclick="blkNav(-1)" ${isThisMonth?'disabled':''}>‹</button><span>${blkY} 年 ${blkM+1} 月</span><button type="button" onclick="blkNav(1)">›</button></div>
+    <div class="dp-weekdays">${['日','一','二','三','四','五','六'].map(w=>`<span>${w}</span>`).join('')}</div><div class="dp-grid">`;
+  for(let i=0;i<first.getDay();i++) html += '<span class="dp-cell"></span>';
+  for(let day=1; day<=daysInMonth; day++){
+    const ds = `${blkY}-${String(blkM+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+    const wd = new Date(ds+'T00:00:00').getDay();
+    const past = ds < todayStr, closed = !availability.days.includes(wd);
+    const blocked = availability.blockedDates.includes(ds);
+    const hasBook = blkBookingsOn(ds).length>0;
+    const cls = ['dp-day']; if(past||closed) cls.push('dp-disabled'); if(blocked) cls.push('dp-blocked'); if(hasBook) cls.push('dp-hasbook'); if(ds===blkDate) cls.push('dp-selected'); if(ds===todayStr) cls.push('dp-today');
+    html += `<span class="dp-cell"><button type="button" class="${cls.join(' ')}" ${(past||closed)?'disabled':''} onclick="blkPick('${ds}')">${day}</button></span>`;
+  }
+  box.innerHTML = html + `</div><div class="dp-legend"><span style="color:#B0463A; font-weight:700;">紅色</span>＝整天封鎖　<span style="color:#C9A84C; font-weight:700;">●</span>＝當天有預約　灰色＝已過去或當天不開放</div>`;
+}
+function blkPick(ds){ blkDate = ds; blkRenderCal(); blkRenderSlots(); }
+function blkRenderSlots(){
+  const panel = document.getElementById('blkDayPanel'); if(!panel) return;
+  if(!blkDate){ panel.innerHTML = '<p style="font-size:14.5px; color:#999;">👆 先點上面日曆的日期</p>'; return; }
+  const ds = blkDate, d = new Date(ds+'T00:00:00');
+  const w = ['日','一','二','三','四','五','六'][d.getDay()];
+  const dayBlocked = availability.blockedDates.includes(ds);
+  const books = blkBookingsOn(ds);
+  const dur = blkDuration(), interval = availability.slotInterval||30, buf = availability.bufferMinutes ?? 15;
+  const openStart = availability.startHour*60, openEnd = availability.endHour*60;
+  const now = new Date(), isToday = ds===toLocalDateStr(now), nowMin = now.getHours()*60+now.getMinutes();
+  // 已有預約的區間（含緩衝，跟前台算法一致）
+  const info = books.map(r=>{
+    const h = Number((r.datetime||'').slice(11,13)), mi = Number((r.datetime||'').slice(14,16))||0, st = h*60+mi;
+    const addonMin = (r.addonNames||[]).reduce((sum,n)=>sum+getDurationMinutes(n),0);
+    const rd = getDurationMinutes(r.serviceName)+addonMin || 45;
+    const rSvc = services.find(x=> r.serviceName && r.serviceName.indexOf(x.name)===0);
+    const strong = r.status==='已確認' || !!(rSvc && (rSvc.isCharity||rSvc.isCampaign)) || !!r.campaignId;
+    return { a:st-buf, b:st+rd+buf, name:r.name||'', status:r.status, strong };
+  });
+  const legacy = availability.blockedSlots.filter(x=>x.split('|')[0]===ds && !String(x).endsWith('*')).map(x=>{ const h=Number(x.split('|')[1].slice(0,2)); return {a:h*60,b:h*60+60,key:x}; });
+  const confirmedCount = info.filter(x=>x.status==='已確認').length;
+  const dayFull = confirmedCount >= availability.dailyCapacity;
+  let cells = '';
+  for(let t=openStart; t+dur<=openEnd; t+=interval){
+    const hh = String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
+    const overl = x => t < x.b && (t+dur) > x.a;
+    const bookHit = info.filter(overl);
+    const strongHit = bookHit.find(x=>x.strong), weakHit = bookHit.find(x=>!x.strong);
+    const exact = availability.blockedSlots.includes(ds+'|'+hh+'*');
+    const legHit = legacy.find(overl);
+    const past = isToday && t<=nowMin;
+    let cls='slot-btn', sub='', act='';
+    if(past){ cls+=' past'; }
+    else if(strongHit){ cls+=' full'; sub = `<br><span style="font-size:12.5px;">${esc(strongHit.name)}${strongHit.status==='待確認'?'（待確認）':''}</span>`; act=`blkToast('${esc(strongHit.name)}','${hh}')`; }
+    else if(exact){ cls+=' blk'; sub='<br><span style="font-size:13px;">🔒封鎖中</span>'; act=`blkToggleSlot('${hh}')`; }
+    else if(legHit){ cls+=' blk'; sub='<br><span style="font-size:13px;">🔒封鎖中（整點）</span>'; act=`blkRemoveLegacy('${legHit.key}')`; }
+    else if(dayFull){ cls+=' full'; sub='<br><span style="font-size:13px;">額滿</span>'; act=`blkToast('','${hh}',true)`; }
+    else if(weakHit){ cls+=' pending-slot'; sub=`<br><span style="font-size:12.5px;">可候補・${esc(weakHit.name)}</span>`; act=`blkToggleSlot('${hh}')`; }
+    else { sub='<br><span style="font-size:13px;">可預約</span>'; act=`blkToggleSlot('${hh}')`; }
+    cells += `<button type="button" class="${cls}" ${past?'disabled':''} onclick="${act}">${hh}${sub}</button>`;
+  }
+  panel.innerHTML = `<div style="border:1.5px solid #EADFC8; border-radius:14px; padding:14px; background:#FFFDF8;">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+      <b style="font-size:17px;">${d.getMonth()+1}/${d.getDate()}（週${w}）${books.length?`　<span style="font-size:14px; color:#A67C2E;">已有 ${books.length} 筆預約</span>`:''}</b>
+      <button class="btn btn-outline" style="margin:0; width:auto; padding:7px 14px; font-size:14.5px; ${dayBlocked?'':'border-color:#E3A99F; color:#B0463A;'}" onclick="blkToggleDay('${ds}')">${dayBlocked?'🔓 解除整天封鎖':'🚫 封鎖整天'}</button>
+    </div>
+    ${dayBlocked?'<p style="font-size:14.5px; color:#B0463A; margin:6px 0;">這一天整天封鎖中，前台客戶看到整天不能預約。</p>':`<div style="font-size:13.5px; color:#999; margin-bottom:8px;">時段長度以「${blkDuration()} 分鐘」計算。<b>點時段＝封鎖／再點＝解除</b>（前台客戶會看到被封鎖的顯示「額滿」）</div>
+    <div class="slot-grid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px;">${cells || '<span style="color:#999;">這一天沒有可排的時段</span>'}</div>`}
+  </div>`;
+}
+function blkSave(msg){ saveAvailabilityLocal(availability); pushRemoteSettings(); renderAvailabilitySettings(); if(msg) toast(msg); }
+function blkToggleDay(ds){
+  if(availability.blockedDates.includes(ds)) availability.blockedDates = availability.blockedDates.filter(x=>x!==ds);
+  else availability.blockedDates.push(ds);
+  blkSave(availability.blockedDates.includes(ds) ? '已封鎖整天' : '已解除整天封鎖');
+}
+function blkToggleSlot(hh){
+  const key = blkDate+'|'+hh+'*';
+  if(availability.blockedSlots.includes(key)){ availability.blockedSlots = availability.blockedSlots.filter(x=>x!==key); blkSave('已解除封鎖 '+hh); }
+  else { availability.blockedSlots.push(key); blkSave('已封鎖 '+hh+'（前台顯示額滿）'); }
+}
+function blkRemoveLegacy(key){
+  if(!confirm('這是以前用「整點」封鎖的時段（會佔掉整個小時，前後的時段一起額滿）。要解除它嗎？')) return;
+  availability.blockedSlots = availability.blockedSlots.filter(x=>x!==key);
+  blkSave('已解除封鎖');
+}
+function blkToast(name, hh, full){
+  toast(full ? '這天已經額滿了（預約組數達上限），不用再封鎖' : ('這個時段已經有人預約了（'+name+'），請到預約清單處理'));
 }
 function addBlockedDate(){
   const d = document.getElementById('newBlockedDate').value;
