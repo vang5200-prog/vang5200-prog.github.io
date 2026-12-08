@@ -417,6 +417,7 @@ p {
 .slot-btn.charity-slot.selected{ background:linear-gradient(135deg,#C6A85A,#E5C97A); color:#2C2C2C; }
 .slot-btn.blk{ background:#F6D9D3; color:#B0463A; border-color:#E3A99F; }
 .dp-day.dp-blocked{ background:#F6D9D3; color:#B0463A; border-color:#E3A99F; }
+.dp-day.dp-quota{ box-shadow: inset 0 0 0 2px #6E9B74; }
 .dp-day.dp-hasbook::after{ content:''; display:block; width:6px; height:6px; border-radius:50%; background:#C9A84C; margin:0 auto; }
 .slot-btn.past{ background:#F0EDE6; color:#C7C2B6; border-color:#E8E4D9; cursor:not-allowed; }
 .slot-hint{ font-size:16px; color:#999; margin-top:6px; }
@@ -1380,7 +1381,8 @@ function defaultAvailability(){
     bufferMinutes: 15, // 每個預約結束後，到下一個預約開始前，至少要空出的緩衝時間
     dailyCapacity: 5,
     blockedDates: [],   // 整天封鎖，格式 'YYYY-MM-DD'
-    blockedSlots: []    // 單一時段封鎖，格式 'YYYY-MM-DD|HH:00'
+    blockedSlots: [],   // 單一時段封鎖，格式 'YYYY-MM-DD|HH:00'
+    dayQuotas: []       // 每日限定名額：[{date:'YYYY-MM-DD', svcId:'服務id（空白＝全部項目）', cap:3}]
   };
 }
 const K_AVAIL='rt_booking_availability';
@@ -2065,7 +2067,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-08-164';
+const SITE_VERSION = 'v2026-12-08-165';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -2841,7 +2843,7 @@ async function prefetchAvailability(){
       const d = new Date(from.getTime() + i*86400000);
       const k = availKey(d);
       if(availCache[k] && availCache[k].t > t - 1000) continue;
-      availCache[k] = { t, data: data.days[k] || { busy:[], pending:[], pendingCharity:[], total:0 } };
+      availCache[k] = { t, data: data.days[k] || { busy:[], pending:[], pendingCharity:[], total:0, svc:{} } };
     }
   }catch(err){ console.warn('預載空位失敗', err); }
 }
@@ -2857,6 +2859,27 @@ async function refreshAvailabilityInBackground(dateStr, seq){
       loadSlotsForDate();
     }
   }catch(err){}
+}
+/* ---------- 每日限定名額：某一天、某個項目（或全部項目）只開放 N 名 ----------
+   名額算「待確認＋已確認」的預約（取消就會釋出）。資料存在 availability.dayQuotas，跟封鎖一樣經設定同步到雲端。 */
+function dayQuotaList(){ return Array.isArray(availability.dayQuotas) ? availability.dayQuotas : []; }
+/* 預約紀錄的項目文字 → 對應到哪個服務（取名稱最長的那個，避免「脈輪療癒」跟「脈輪療癒 3次」混在一起） */
+function svcIdOfName(name){
+  let best = null;
+  services.forEach(s=>{ if(s.name && name && String(name).indexOf(s.name)===0 && (!best || s.name.length>best.name.length)) best = s; });
+  return best ? best.id : '';
+}
+function quotaRulesFor(dateStr, svcId){ return dayQuotaList().filter(q=>q.date===dateStr && (!q.svcId || q.svcId===svcId)); }
+/* counts：{ 項目文字: 筆數 }（後端回傳的 svc），算出這條規則已用掉幾名 */
+function quotaUsed(q, counts){
+  let n = 0;
+  Object.keys(counts||{}).forEach(k=>{ if(!q.svcId || svcIdOfName(k)===q.svcId) n += Number(counts[k])||0; });
+  return n;
+}
+function quotaSvcLabel(q){
+  if(!q.svcId) return '全部項目';
+  const s = services.find(x=>x.id===q.svcId);
+  return s ? s.name.split('/')[0].trim() : '（已刪除的項目）';
 }
 async function loadSlotsForDate(){
   selectedSlotHour = null;
@@ -2899,6 +2922,7 @@ async function loadSlotsForDate(){
   let pending = []; // [[startMin,endMin], ...] 待確認、非善的力量 → 顯示「可候補」
   let pendingCharity = []; // [[startMin,endMin], ...] 待確認、善的力量 → 因為免費不需付款，直接視為「額滿」（不管現在選的是哪個項目）
   let dailyTotal = 0;
+  let svcCounts = null; // { 項目文字: 筆數 }，用來算「每日限定名額」
   if(webhookUrl){
     try{
       let data;
@@ -2917,9 +2941,12 @@ async function loadSlotsForDate(){
       pending = (data.pending || []).map(x=>x.slice());
       pendingCharity = (data.pendingCharity || []).map(x=>x.slice());
       dailyTotal = data.total || 0;
+      svcCounts = data.svc || null;   // 舊版 Code.gs 沒有這個欄位 → 不檢查限定名額
     }catch(err){
+      svcCounts = {};
       records.forEach(r=>{
         if((r.datetime||'').slice(0,10)===dateStr){
+          if(r.status==='已確認' || r.status==='待確認') svcCounts[r.serviceName||''] = (svcCounts[r.serviceName||'']||0) + 1;
           const h = Number((r.datetime||'').slice(11,13)), mi = Number((r.datetime||'').slice(14,16))||0;
           const start = h*60+mi;
           const addonMin = (r.addonNames||[]).reduce((sum,n)=>sum+getDurationMinutes(n),0);
@@ -2953,6 +2980,15 @@ async function loadSlotsForDate(){
   const isToday = dateStr === toLocalDateStr(now);
   const nowMinutes = now.getHours()*60 + now.getMinutes();
   const dayFull = dailyTotal >= availability.dailyCapacity;
+  // 每日限定名額：這天這個項目（或全部項目）名額用完 → 所有時段都顯示額滿
+  let quotaFull = false, quotaLeft = null;
+  if(selSvc && svcCounts){
+    quotaRulesFor(dateStr, selSvc.id).forEach(q=>{
+      const left = (Number(q.cap)||0) - quotaUsed(q, svcCounts);
+      if(left <= 0) quotaFull = true;
+      quotaLeft = (quotaLeft===null) ? left : Math.min(quotaLeft, left);
+    });
+  }
 
   const duration = getTotalDurationMinutes();
   const interval = availability.slotInterval || 30;
@@ -2988,7 +3024,7 @@ async function loadSlotsForDate(){
     // 都要直接視為額滿——不是只有現在選善的力量的人才看得到額滿，因為老師只有一位，不可能同時段服務兩個人
     // 另外善的力量固定時段整段都保留給它，不管當天有沒有人真的預約善的力量，其他方案一律視為額滿
     const blockedExact = availability.blockedSlots.includes(dateStr+'|'+hh+'*');   // 後台在日曆畫面點選封鎖的時段（只封這個起始時間）
-    const isFull = dayFull || overlapsConfirmed || overlapsPendingCharity || overlapsCharityReserved || blockedExact;
+    const isFull = dayFull || quotaFull || overlapsConfirmed || overlapsPendingCharity || overlapsCharityReserved || blockedExact;
     const isPendingSlot = !isFull && overlapsPending;
     let cls = 'slot-btn';
     if(isPast) cls += ' past';
@@ -3000,9 +3036,11 @@ async function loadSlotsForDate(){
   grid.innerHTML = html;
   if(!anySlot) hint.textContent = '這個服務時長超過開放時段，請聯繫我另外安排。';
   else if(dayFull) hint.textContent = '這天預約已滿，請選擇其他日期。';
+  else if(quotaFull) hint.textContent = `這天「${selSvc.name.split('/')[0].trim()}」的名額已額滿，請選擇其他日期。`;
   else if(fixedStart!==null) hint.textContent = `善的力量固定於 ${selSvc.charityFixedStart} 開始（約需 ${duration} 分鐘），若已顯示額滿請選擇其他日期。`;
   else if(selSvc && selSvc.isCharity) hint.textContent = `請選擇一個時段（本項目約需 ${duration} 分鐘）`;
   else hint.textContent = `請選擇一個時段（本項目約需 ${duration} 分鐘）。綠色「可候補」時段表示已有人登記但尚未付款確認。`;
+  if(anySlot && !dayFull && !quotaFull && quotaLeft!==null) hint.textContent += `　🎟️ 這天此項目限定名額，還剩 ${quotaLeft} 名。`;
 }
 function selectSlot(hh, isPendingSlot){
   if(isPendingSlot){
@@ -3277,6 +3315,9 @@ async function confirmAndSubmit(confirmPlanChange, confirmSecondBooking){
       alert('很抱歉，這個月的善的力量名額已經額滿，請回上一步選擇其他月份，或選擇其他一般預約項目。');
     } else if(result.error==='charity_time_invalid'){
       alert('很抱歉，這個名額固定只在特定時間開放，請回上一步重新整理頁面後再選擇時段。');
+    } else if(result.error==='day_quota_full'){
+      alert('很抱歉，這一天這個項目的名額剛好額滿了，請回上一步選擇其他日期。');
+      try{ delete availCache[(pendingBooking.datetime||'').slice(0,10)]; }catch(e){}
     } else if(result.error==='charity_reserved_slot'){
       alert('很抱歉，這個時段已保留給善的力量名額，無法預約，請回上一步重新選擇時段。');
     } else if(result.error==='has_unpaid_pending_booking'){
@@ -5845,10 +5886,12 @@ function purgeOldBlocks(){
   const d = new Date();
   const thisMonth = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
   const keep = s => String(s).slice(0,7) >= thisMonth;
-  const before = availability.blockedDates.length + availability.blockedSlots.length;
+  if(!Array.isArray(availability.dayQuotas)) availability.dayQuotas = [];
+  const before = availability.blockedDates.length + availability.blockedSlots.length + availability.dayQuotas.length;
   availability.blockedDates = availability.blockedDates.filter(keep).sort();
   availability.blockedSlots = availability.blockedSlots.filter(keep).sort();
-  const after = availability.blockedDates.length + availability.blockedSlots.length;
+  availability.dayQuotas = availability.dayQuotas.filter(q=>q && keep(q.date));
+  const after = availability.blockedDates.length + availability.blockedSlots.length + availability.dayQuotas.length;
   if(after !== before){ saveAvailabilityLocal(availability); try{ pushRemoteSettings(); }catch(e){} }
 }
 function renderAvailabilitySettings(){
@@ -5933,10 +5976,11 @@ function blkRenderCal(){
     const past = ds < todayStr, closed = !availability.days.includes(wd);
     const blocked = availability.blockedDates.includes(ds);
     const hasBook = blkBookingsOn(ds).length>0;
-    const cls = ['dp-day']; if(past||closed) cls.push('dp-disabled'); if(blocked) cls.push('dp-blocked'); if(hasBook) cls.push('dp-hasbook'); if(ds===blkDate) cls.push('dp-selected'); if(ds===todayStr) cls.push('dp-today');
+    const hasQuota = dayQuotaList().some(q=>q.date===ds);
+    const cls = ['dp-day']; if(past||closed) cls.push('dp-disabled'); if(blocked) cls.push('dp-blocked'); if(hasQuota) cls.push('dp-quota'); if(hasBook) cls.push('dp-hasbook'); if(ds===blkDate) cls.push('dp-selected'); if(ds===todayStr) cls.push('dp-today');
     html += `<span class="dp-cell"><button type="button" class="${cls.join(' ')}" ${(past||closed)?'disabled':''} onclick="blkPick('${ds}')">${day}</button></span>`;
   }
-  box.innerHTML = html + `</div><div class="dp-legend"><span style="color:#B0463A; font-weight:700;">紅色</span>＝整天封鎖　<span style="color:#C9A84C; font-weight:700;">●</span>＝當天有預約　灰色＝已過去或當天不開放</div>`;
+  box.innerHTML = html + `</div><div class="dp-legend"><span style="color:#B0463A; font-weight:700;">紅色</span>＝整天封鎖　<span style="color:#C9A84C; font-weight:700;">●</span>＝當天有預約　<span style="color:#6E9B74; font-weight:700;">綠框</span>＝有限定名額　灰色＝已過去或當天不開放</div>`;
 }
 function blkPick(ds){ blkDate = ds; blkRenderCal(); blkRenderSlots(); }
 function blkRenderSlots(){
@@ -5987,7 +6031,44 @@ function blkRenderSlots(){
     </div>
     ${dayBlocked?'<p style="font-size:14.5px; color:#B0463A; margin:6px 0;">這一天整天封鎖中，前台客戶看到整天不能預約。</p>':`<div style="font-size:13.5px; color:#999; margin-bottom:8px;">時段長度以「${blkDuration()} 分鐘」計算。<b>點時段＝封鎖／再點＝解除</b>（前台客戶會看到被封鎖的顯示「額滿」）</div>
     <div class="slot-grid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px;">${cells || '<span style="color:#999;">這一天沒有可排的時段</span>'}</div>`}
+    ${dayBlocked ? '' : blkQuotaHtml(ds, books)}
   </div>`;
+}
+/* 後台：這一天的「限定名額」設定區（選項目＋名額，滿了前台就顯示額滿） */
+function blkQuotaHtml(ds, books){
+  const counts = {};
+  books.forEach(r=>{ counts[r.serviceName||''] = (counts[r.serviceName||'']||0) + 1; });
+  const rules = dayQuotaList().map((q,i)=>({q,i})).filter(x=>x.q.date===ds);
+  const list = rules.length ? rules.map(({q,i})=>{
+    const used = quotaUsed(q, counts), cap = Number(q.cap)||0, full = used>=cap;
+    return `<div class="settings-item" style="flex-wrap:wrap; gap:6px;"><div><b>${esc(quotaSvcLabel(q))}</b>　限 ${cap} 名　<span style="color:${full?'#B0463A':'#6E9B74'}; font-weight:700;">已預約 ${used} 名${full?'（額滿）':'，還剩 '+(cap-used)+' 名'}</span></div><button onclick="blkRemoveQuota(${i})">刪除</button></div>`;
+  }).join('') : '<p style="font-size:14px; color:#999; margin:4px 0;">這一天還沒有設定限定名額（不設定＝照平常規則）</p>';
+  const opts = '<option value="">全部項目（這天總共只收幾位）</option>' + services.filter(x=>!x.isCharity).map(x=>`<option value="${x.id}">${x.isCampaign?'🎁 ':''}${esc(x.name.split('/')[0].trim())}</option>`).join('');
+  return `<div style="margin-top:14px; padding-top:12px; border-top:1px dashed #EADFC8;">
+    <b style="font-size:15.5px;">🎟️ 這天限定名額</b>
+    <div style="font-size:13.5px; color:#999; margin:4px 0 8px; line-height:1.6;">選一個項目、填名額，這一天那個項目的預約（待確認＋已確認都算，取消會釋出）達到名額，前台就會整天顯示「額滿」。</div>
+    ${list}
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px;">
+      <select id="blkQuotaSvc" style="flex:1 1 200px; min-width:0; padding:8px; border-radius:10px; border:1.5px solid #EADFC8; font-size:15px;">${opts}</select>
+      <input id="blkQuotaCap" type="number" min="1" step="1" placeholder="名額" style="width:90px; padding:8px; border-radius:10px; border:1.5px solid #EADFC8; font-size:15px;">
+      <button class="btn btn-outline" style="margin:0; width:auto; padding:8px 14px; font-size:14.5px;" onclick="blkAddQuota()">＋ 新增</button>
+    </div>
+  </div>`;
+}
+function blkAddQuota(){
+  if(!blkDate){ toast('請先點日期'); return; }
+  const svcId = document.getElementById('blkQuotaSvc').value;
+  const cap = Math.floor(Number(document.getElementById('blkQuotaCap').value));
+  if(!(cap>=1)){ toast('名額請填 1 以上的數字'); return; }
+  if(!Array.isArray(availability.dayQuotas)) availability.dayQuotas = [];
+  const old = availability.dayQuotas.find(q=>q.date===blkDate && (q.svcId||'')===svcId);
+  if(old) old.cap = cap; else availability.dayQuotas.push({ date: blkDate, svcId, cap });
+  blkSave(old ? '已更新限定名額' : '已新增限定名額');
+}
+function blkRemoveQuota(i){
+  if(!confirm('要刪除這條限定名額嗎？（刪除後這天這個項目就恢復平常規則）')) return;
+  availability.dayQuotas.splice(i,1);
+  blkSave('已刪除限定名額');
 }
 function blkSave(msg){ saveAvailabilityLocal(availability); pushRemoteSettings(); renderAvailabilitySettings(); if(msg) toast(msg); }
 function blkToggleDay(ds){
