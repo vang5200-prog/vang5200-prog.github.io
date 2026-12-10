@@ -2069,7 +2069,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-08-167';
+const SITE_VERSION = 'v2026-12-10-168';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4795,13 +4795,21 @@ function reportCardHtml(rec, rep){
   // 結尾跟「此次需要注意的脈輪」標題原本完全貼在一起（中間0間距，緊貼），加上margin-top
   // 讓標題整體往下挪一點、跟上面的文字欄拉開距離。這兩個間距都只影響脈輪這一段的上下，
   // 不會動到其他文字欄彼此之間的間距
-  const chakraTopHtml = chakraList.length ? `<div class="rpt-section" style="margin-top:14px; margin-bottom:14px;">
-    <h4>此次需要注意的脈輪</h4>
+  // 脈輪介紹選很多個時，左半欄會比一頁還長（以前整塊固定在同一頁，超出的部分直接被裁掉、也不會換頁）。
+  // 現在改成：第一頁放脈輪圖＋塞得下的幾個脈輪介紹，塞不下的脈輪介紹自動接到下一頁（標題加「（續）」，用整頁寬度排）
+  const chakraTopBlockHtml = (list, withDiagram, cont)=> withDiagram
+    ? `<div class="rpt-section" style="margin-top:14px; margin-bottom:14px;">
+    <h4>此次需要注意的脈輪${cont?'（續）':''}</h4>
     <div style="display:flex; align-items:flex-start; gap:10px;">
-      <div style="flex:1; min-width:0;">${chakraInfoBlocksHtml(chakraList)}</div>
+      <div style="flex:1; min-width:0;">${chakraInfoBlocksHtml(list)}</div>
       <div style="flex:1; min-width:0;">${chakraDiagramMarkup(chakraList)}</div>
     </div>
-  </div>` : '';
+  </div>`
+    : `<div class="rpt-section" style="margin-top:14px; margin-bottom:14px;">
+    <h4>此次需要注意的脈輪${cont?'（續）':''}</h4>
+    <div>${chakraInfoBlocksHtml(list)}</div>
+  </div>`;
+  const chakraTopHtml = chakraList.length ? chakraTopBlockHtml(chakraList, true, false) : '';
   // 先放一張暫時的探測卡片進畫面，量出實際內文可用寬度（會隨螢幕大小變化，不能用猜的）
   // 量測「客戶實際會看到的卡片寬度」：直接借用真正的報告卡片彈窗（#reportCardModalOverlay / #reportCardEl）
   // 短暫打開、量完立刻還原，這樣算出來的文字可用寬度才會跟真正彈窗顯示時一模一樣，文字才能塞好塞滿、不會留一堆空白
@@ -4896,9 +4904,37 @@ function reportCardHtml(rec, rep){
     }
   }
 
+  // 脈輪介紹＋脈輪圖：整塊塞得下就照舊；太長就把脈輪介紹分到下一頁接續
+  function pushChakraTop(){
+    const fullH = rptMeasureBlockHeight(chakraTopHtml, contentWidth);
+    const gap0 = current.length ? RPT_BLOCK_GAP : 0;
+    if(fullH <= RPT_PAGE_BODY_HEIGHT - currentHeight - gap0 || fullH <= RPT_PAGE_BODY_HEIGHT){ pushAtomicBlock(chakraTopHtml); return; }
+    let rest = chakraList.slice(), first = true;
+    while(rest.length){
+      const fitsCount = ()=>{
+        const gap = current.length ? RPT_BLOCK_GAP : 0, avail = RPT_PAGE_BODY_HEIGHT - currentHeight - gap;
+        let k = 0;
+        for(let n=1; n<=rest.length; n++){
+          if(rptMeasureBlockHeight(chakraTopBlockHtml(rest.slice(0,n), first, !first), contentWidth) <= avail) k = n; else break;
+        }
+        return k;
+      };
+      let k = fitsCount();
+      if(k===0 && current.length){ flushPage(); k = fitsCount(); }
+      if(k===0) k = 1; // 保險：一個脈輪的介紹就比整頁還長（不太可能），至少放一個避免卡住
+      const html = chakraTopBlockHtml(rest.slice(0,k), first, !first);
+      const gap = current.length ? RPT_BLOCK_GAP : 0;
+      current.push(html);
+      currentHeight += gap + rptMeasureBlockHeight(html, contentWidth);
+      rest = rest.slice(k);
+      first = false;
+      if(rest.length) flushPage();
+    }
+  }
+
   pushAtomicBlock(headerHtml);
   pushTextSection('諮詢重點與建議', rep.advice || '（無）', 'rpt-callout body');
-  if(chakraTopHtml) pushAtomicBlock(chakraTopHtml);
+  if(chakraTopHtml) pushChakraTop();
   if(chakraList.length && rep.chakraIssue) pushTextSection('此次需要注意的脈輪', rep.chakraIssue, 'rpt-callout body', true);
   pushTextSection('注意事項', rep.notes || '（無）', 'rpt-callout body');
   flushPage();
