@@ -2069,7 +2069,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-10-168';
+const SITE_VERSION = 'v2026-12-10-169';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4277,8 +4277,8 @@ function openReportForm(id){
         <div style="display:flex; gap:6px; align-items:center;">
           <select id="rf_ai_detail" style="padding:6px 8px; font-size:13px; border:1px solid #EADFC8; border-radius:8px; background:#fff;">
             <option value="brief">精簡</option>
-            <option value="detailed" selected>詳細（預設）</option>
-            <option value="full">盡量完整保留（適合長對話）</option>
+            <option value="detailed">詳細</option>
+            <option value="full" selected>盡量完整保留（預設，適合長對話）</option>
           </select>
           <select id="rf_ai_lang" style="padding:6px 8px; font-size:13px; border:1px solid #EADFC8; border-radius:8px; background:#fff;" title="AI整理出來的文字要用繁體還是簡體">
             <option value="zh-TW" selected>繁體（預設）</option>
@@ -4366,7 +4366,7 @@ async function runReportAiSummarize(){
   const originalHtml = btn.innerHTML;
   btn.disabled = true; btn.innerHTML = '整理中...';
   try{
-    const detailLevel = document.getElementById('rf_ai_detail')?.value || 'detailed';
+    const detailLevel = document.getElementById('rf_ai_detail')?.value || 'full';
     const lang = document.getElementById('rf_ai_lang')?.value === 'zh-CN' ? 'zh-CN' : 'zh-TW';
     const res = await fetch(webhookUrl, {
       method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
