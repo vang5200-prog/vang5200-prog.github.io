@@ -898,6 +898,7 @@ function getLinkParam(name){
   <div class="admin-main container" style="max-width:720px; padding-left:16px; padding-right:16px;">
 
     <div class="admin-section active" id="tab-dashboard">
+      <div class="sync-info" style="font-size:14px; color:#999; margin:0 0 10px; line-height:1.6;"></div>
       <div class="stat-grid" id="statGrid"></div>
       <div class="panel">
         <h3>📌 現在要處理的事</h3>
@@ -919,6 +920,7 @@ function getLinkParam(name){
         <button class="btn btn-outline" style="margin:0; width:auto; padding:9px 16px; font-size:15px;" onclick="syncRecordsFromCloud()">🔄 同步</button>
         <button class="btn btn-outline" style="margin:0; width:auto; padding:9px 16px; font-size:15px;" onclick="openForm()">＋ 新增</button>
       </div>
+      <div class="sync-info" style="font-size:14px; color:#999; margin:0 0 10px; line-height:1.6;"></div>
       <div id="listContainer"></div>
     </div>
 
@@ -2069,7 +2071,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-10-169';
+const SITE_VERSION = 'v2026-12-16-170';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3983,14 +3985,35 @@ function renderList(){
 document.getElementById('searchInput')?.addEventListener('input', renderList);
 document.getElementById('filterStatus')?.addEventListener('change', renderList);
 document.getElementById('filterService')?.addEventListener('change', renderList);
+/* 同步狀態列：顯示「上次同步成功的時間」；失敗時用紅字說明原因，不會再默默停在舊名單 */
+const K_LAST_SYNC = 'rt_last_sync';
+function showSyncInfo(state, msg){
+  let last = 0;
+  try{ last = Number(localStorage.getItem(K_LAST_SYNC)) || 0; }catch(e){}
+  if(window._lastSyncAt) last = window._lastSyncAt;
+  const lastText = last ? new Date(last).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '還沒有同步成功過';
+  let text = '🕒 上次同步成功：' + lastText, color = '#999';
+  if(state==='loading'){ text = '🔄 同步中，請稍等…（上次同步成功：' + lastText + '）'; }
+  if(state==='fail'){ text = '⚠️ 同步失敗：' + msg + ' 下面是舊的名單（上次同步成功：' + lastText + '）'; color = '#B0463A'; }
+  document.querySelectorAll('.sync-info').forEach(el=>{ el.textContent = text; el.style.color = color; });
+}
+let recordsSyncSeq = 0;
 async function syncRecordsFromCloud(){
-  if(!webhookUrl) return;
+  const mySeq = ++recordsSyncSeq;
+  const fail = msg => { if(mySeq===recordsSyncSeq){ showSyncInfo('fail', msg); toast('⚠️ 同步失敗，目前顯示的是舊名單'); } };
+  if(!webhookUrl){ fail('這台裝置沒有設定雲端網址。'); return; }
+  showSyncInfo('loading');
+  let timer;
   try{
-    const res = await fetch(webhookUrl, {
-      method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body: JSON.stringify({ type:'getRecords', password: sessionStorage.getItem('rt_admin_pw')||'' })
-    });
-    const data = await res.json();
+    // fetchWebhookJson 失敗會自動再試 2 次；超過 60 秒都沒有回應就當作失敗
+    const data = await Promise.race([
+      fetchWebhookJson(webhookUrl, {
+        method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body: JSON.stringify({ type:'getRecords', password: sessionStorage.getItem('rt_admin_pw')||'' })
+      }),
+      new Promise((_, reject)=>{ timer = setTimeout(()=>reject(new Error('timeout')), 60000); })
+    ]);
+    if(mySeq !== recordsSyncSeq) return;   // 又按了一次同步：以最新那次為準
     if(data && data.ok && data.records){
       // 依服務名稱比對回 serviceId，讓清單頁的項目篩選功能可以正常運作
       data.records.forEach(r=>{
@@ -3998,13 +4021,33 @@ async function syncRecordsFromCloud(){
         r.serviceId = matched ? matched.id : '';
       });
       records = data.records;
-      saveRecords(records);
+      window._lastSyncAt = Date.now();
+      // 手機儲存空間滿了會存不進去，但畫面還是要顯示剛抓到的最新名單
+      try{ saveRecords(records); localStorage.setItem(K_LAST_SYNC, String(window._lastSyncAt)); }
+      catch(e){ console.warn('名單存不進這台裝置（空間不足）', e); }
       renderDashboard();
       if(document.getElementById('tab-list').classList.contains('active')) renderList();
+      showSyncInfo('ok');
       toast('預約清單已同步最新資料');
+    } else if(data && data.error==='unauthorized'){
+      fail('登入狀態失效，請把這個分頁關掉，重新打開後台再登入一次。');
+    } else {
+      fail('雲端回傳的資料不正常，請過幾分鐘再按一次「同步」。');
     }
-  }catch(err){ console.warn('同步預約清單失敗', err); }
+  }catch(err){
+    console.warn('同步預約清單失敗', err);
+    fail(navigator.onLine===false ? '目前沒有網路，請連上網路後再按一次「同步」。'
+      : '連不到雲端（已自動重試），請換個網路，或過幾分鐘再按一次「同步」。');
+  }finally{ clearTimeout(timer); }
   syncReportsFromCloud();
+}
+/* 狀態沒有確定存到雲端時要講出來，不然畫面看起來改好了，下次同步又變回原本的狀態。
+   這裡不自動重送：取消、結案會發 LINE 或優惠券，重送可能會讓客戶收到兩次。 */
+function warnStatusNotSaved(status, reason){
+  const why = reason==='not_found' ? '雲端試算表找不到這筆預約。'
+    : reason==='unauthorized' ? '登入狀態失效，請關掉分頁重新登入後再改一次。'
+    : '網路或雲端沒有正常回應，不確定有沒有存到。';
+  alert('⚠️ 「' + status + '」可能沒有存到雲端\n\n' + why + '\n\n請先按「同步」，看這筆現在是什麼狀態，再決定要不要重改。');
 }
 async function updateStatusRemote(code, status){
   if(!webhookUrl || !code) return;
@@ -4014,6 +4057,7 @@ async function updateStatusRemote(code, status){
       body: JSON.stringify({ type:'updateStatus', password: sessionStorage.getItem('rt_admin_pw')||'', code, status })
     });
     const data = await res.json();
+    if(!data || !data.ok){ warnStatusNotSaved(status, data && data.error); return; }
     if(data && data.rebookPushed){ setTimeout(()=>toast('已用 LINE 通知客戶預約已取消，並附上重新預約連結'), 1200); }
     const c = data && data.coupon;
     if(c && c.issued){ setTimeout(()=>toast(c.pushed ? '🎫 已發 95 折券給介紹人，並用 LINE 通知他' : '🎫 已發 95 折券給介紹人（他還沒加 LINE，請你另外告訴他）'), 2400); }
@@ -4021,7 +4065,7 @@ async function updateStatusRemote(code, status){
     const pc = data && data.proxyCoupon;
     if(pc && pc.issued){ setTimeout(()=>toast(pc.pushed ? '🎫 已發 95 折券給代訂人，並用 LINE 通知他' : '🎫 已發 95 折券給代訂人（找不到他的 LINE，已寄 Email，請你也告訴他）'), 3600); }
     else if(pc && pc.reason==='bad_email'){ setTimeout(()=>toast('⚠️ 代訂人 Email 格式不對，沒有發券，請修正後再標記一次'), 3600); }
-  }catch(err){ console.warn('雲端狀態同步失敗', err); }
+  }catch(err){ console.warn('雲端狀態同步失敗', err); warnStatusNotSaved(status, 'network'); }
 }
 async function deleteRecordRemote(code){
   if(!webhookUrl || !code) return;
