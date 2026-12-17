@@ -2071,7 +2071,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-16-170';
+const SITE_VERSION = 'v2026-12-17-171';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4090,6 +4090,8 @@ async function confirmBookingRemote(rec, force){
 function quickStatus(id,status){
   const r=records.find(x=>x.id===id); if(!r)return;
   if(status==='已確認'){
+    // 付費預約：「確認預約」會直接發「預約成功」給客戶，所以先問有沒有收到匯款，避免跟「傳送應付金額」搞混（免費的不問）
+    if(Number(r.price)>0 && !confirm('💰 收到「'+(r.name||'客戶')+'」的匯款 NT$'+Number(r.price).toLocaleString()+' 了嗎？\n\n按「確定」後，客戶會直接收到「預約成功」的 LINE 通知。\n\n還沒收到匯款的話，請按「取消」，改按「💬 傳送應付金額給客戶」（沒有這顆按鈕就用「📋 複製核對訊息」）。')) return;
     confirmBookingRemote(r).then(res=>{
       if(res.ok && res.linePushed){
         r.status='已確認'; saveRecords(records); renderList(); renderDashboard();
