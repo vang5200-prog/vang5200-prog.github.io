@@ -491,6 +491,9 @@ body.admin-mode #adminView{ display:block; }
 .admin-nav{ display:flex; gap:4px; padding:10px 16px; overflow-x:auto; background:#fff; border-bottom:1px solid #EADFC8; }
 .admin-nav button{ padding:8px 14px; border-radius:999px; font-size:15.5px; font-weight:700; color:var(--muted); background:none; border:none; white-space:nowrap; cursor:pointer; font-family:inherit; }
 .admin-nav button.active{ background:var(--ink); color:#fff; }
+.admin-nav button.nav-sync{ border:1.5px solid var(--gold-border); color:var(--gold-text); margin-left:2px; }
+.admin-nav button.nav-sync:disabled{ opacity:.6; cursor:wait; }
+@media (max-width:430px){ .admin-nav{ gap:2px; padding:10px 8px; } .admin-nav button{ padding:7px 9px; font-size:14.5px; } }
 .admin-main{ padding:20px; }
 .admin-section{ display:none; }
 .admin-section.active{ display:block; }
@@ -910,6 +913,8 @@ function getLinkParam(name){
     <button data-tab="list">預約清單</button>
     <button data-tab="wallpaper">桌布資料</button>
     <button data-tab="settings">設定</button>
+    <!-- 同步按鈕固定放在分頁列「最右邊」：以後新增分頁，請加在這一行的上面 -->
+    <button type="button" id="navSyncBtn" class="nav-sync" onclick="syncRecordsFromCloud()">🔄 同步</button>
   </div>
 
   <div class="admin-main container" style="max-width:720px; padding-left:16px; padding-right:16px;">
@@ -934,7 +939,6 @@ function getLinkParam(name){
           <option value="已取消">已取消</option>
         </select>
         <select id="filterService"><option value="">全部項目</option></select>
-        <button class="btn btn-outline" style="margin:0; width:auto; padding:9px 16px; font-size:15px;" onclick="syncRecordsFromCloud()">🔄 同步</button>
         <button class="btn btn-outline" style="margin:0; width:auto; padding:9px 16px; font-size:15px;" onclick="openForm()">＋ 新增</button>
       </div>
       <div class="sync-info" style="font-size:14px; color:#999; margin:0 0 10px; line-height:1.6;"></div>
@@ -2104,7 +2108,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-18-175';
+const SITE_VERSION = 'v2026-12-18-176';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4058,6 +4062,8 @@ function showSyncInfo(state, msg){
   const lastText = last ? new Date(last).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) : '還沒有同步成功過';
   let text = '🕒 上次同步成功：' + lastText, color = '#999';
   if(state==='loading'){ text = '🔄 同步中，請稍等…（上次同步成功：' + lastText + '）'; }
+  const nb = document.getElementById('navSyncBtn');
+  if(nb){ nb.disabled = (state==='loading'); nb.textContent = (state==='loading') ? '🔄 同步中…' : '🔄 同步'; }
   if(state==='fail'){ text = '⚠️ 同步失敗：' + msg + ' 下面是舊的名單（上次同步成功：' + lastText + '）'; color = '#B0463A'; }
   document.querySelectorAll('.sync-info').forEach(el=>{ el.textContent = text; el.style.color = color; });
 }
