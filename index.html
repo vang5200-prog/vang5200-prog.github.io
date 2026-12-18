@@ -942,7 +942,7 @@ function getLinkParam(name){
           <option value="已完成">已完成</option>
           <option value="已取消">已取消</option>
         </select>
-        <select id="filterService"><option value="">全部項目</option></select>
+        <select id="filterService" style="max-width:100%; min-width:0; box-sizing:border-box;"><option value="">全部項目</option></select>
         <button class="btn btn-outline" style="margin:0; width:auto; padding:9px 16px; font-size:15px;" onclick="openForm()">＋ 新增</button>
       </div>
       <div class="sync-info" style="font-size:14px; color:#999; margin:0 0 10px; line-height:1.6;"></div>
@@ -2117,7 +2117,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-18-180';
+const SITE_VERSION = 'v2026-12-19-181';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4016,7 +4016,8 @@ function renderList(){
         ${r.status==='已完成'?`<button onclick="openFollowupForm('${r.id}')">📅 安排下一次</button>`:''}
         ${r.status==='已確認'?`<button class="danger" onclick="quickStatus('${r.id}','無故爽約')">標記無故爽約</button>`:''}
         ${r.status==='已確認'?`<button onclick="quickStatus('${r.id}','臨時取消')">標記臨時取消</button>`:''}
-        ${r.status==='待確認'?`<button class="danger" onclick="rejectBookingFull('${r.id}')">婉拒（時段已滿）</button>`:''}
+        ${r.status==='待確認'?`<button class="danger" onclick="rejectBookingFull('${r.id}')">${canEmailOnly(r)?'婉拒（寄 Email 通知）':'婉拒（時段已滿）'}</button>`:''}
+        ${(r.status==='已取消' && canEmailOnly(r))?`<button onclick="openRejectEmail('${r.id}')">✉️ 寄婉拒 Email</button>`:''}
         ${(()=>{ const rep = reports.find(x=>x.bookingCode===r.code);
           const label = !rep ? '📝 填寫報告書' : (rep.isDraft ? '📝 補完草稿' : '📝 編輯報告書');
           let html = `<button onclick="openReportForm('${r.id}')">${label}</button>`;
@@ -4285,8 +4286,50 @@ async function notifyPackageProgress(rec){
     }
   }catch(err){ toast('自動通知客戶失敗（網路問題），請自己用LINE聯絡她'); }
 }
+/* 沒綁 LINE、但有留 Email 的客戶：只能用 Email 通知 */
+function canEmailOnly(r){ return !!r && !r.lineUserId && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(r.email||'').trim()); }
+/* 婉拒沒綁 LINE 的客戶：先跳出可以修改的信件內容，按「寄出」才會取消預約並寄信。
+   已取消的預約也可以開（之前婉拒時沒通知到、或寄信失敗要重寄），那時只寄信、不動狀態 */
+function openRejectEmail(id){
+  const r=records.find(x=>x.id===id); if(!r) return;
+  document.getElementById('rejMailBox')?.remove();
+  const box=document.createElement('div'); box.id='rejMailBox';
+  box.style.cssText='position:fixed; inset:0; box-sizing:border-box; z-index:9999; background:rgba(40,30,20,.45); display:flex; align-items:center; justify-content:center; padding:16px;';
+  box.innerHTML=`<div style="background:#fff; border-radius:16px; padding:18px; box-sizing:border-box; width:100%; max-width:520px; max-height:92vh; overflow:auto;">
+      <div style="font-weight:900; font-size:18px; margin-bottom:6px;">✉️ 婉拒「${esc(r.name||'客戶')}」</div>
+      <div style="font-size:14.5px; color:#777; margin-bottom:10px;">寄給：${esc(String(r.email).trim())}<br>內容可以直接修改。${r.status==='已取消'?'這筆已經是「已取消」，只會寄信。':'按「寄出」後，這筆會改成「已取消」。'}</div>
+      <textarea id="rejMailText" style="width:100%; box-sizing:border-box; height:300px; font-size:15.5px; line-height:1.7; padding:12px; border:1px solid #EADFC8; border-radius:12px;"></textarea>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+        <button type="button" id="rejMailNo" style="padding:10px 16px; border-radius:999px; border:1px solid #DDD; background:#fff; font-size:15px;">先不要</button>
+        <button type="button" id="rejMailGo" style="padding:10px 18px; border-radius:999px; border:0; background:#A64545; color:#fff; font-weight:800; font-size:15px;">${r.status==='已取消'?'寄出':'婉拒並寄出'}</button>
+      </div></div>`;
+  document.body.appendChild(box);
+  document.getElementById('rejMailText').value=['嗨 '+(r.name||'')+'，','','謝謝你的預約 🙏','很抱歉，這次的預約我沒有辦法為你安排，已經先幫你取消了。','','🕒 原預約時間：'+fmtDt(r.datetime),'📌 項目：'+String(r.serviceName||'').split(' - ')[0],'🔑 代碼：'+(r.code||''),'','請不用匯款。如果你已經匯款，請直接回覆這封信告訴我，我會幫你處理。','','造成不便敬請見諒，祝福你一切順心 💛'].join('\n');
+  document.getElementById('rejMailNo').onclick=()=>box.remove();
+  document.getElementById('rejMailGo').onclick=()=>sendRejectEmail(id);
+}
+async function sendRejectEmail(id){
+  const r=records.find(x=>x.id===id), box=document.getElementById('rejMailBox'); if(!r||!box) return;
+  const go=document.getElementById('rejMailGo'), body=document.getElementById('rejMailText').value.trim();
+  if(!body){ toast('信件內容是空的'); return; }
+  if(!webhookUrl){ toast('尚未設定雲端網址'); return; }
+  const label=go.textContent; go.disabled=true; go.textContent='處理中…';
+  const retry=msg=>{ go.disabled=false; go.textContent=label; toast(msg); };
+  if(r.status!=='已取消'){
+    let d; try{ d=await ocCall({type:'rejectBooking', code:r.code}); }catch(e){ return retry('婉拒失敗，請檢查網路連線（信還沒寄）'); }
+    if(!d||!d.ok) return retry('婉拒失敗，信還沒寄：'+((d&&d.error)||'請稍後再試'));
+    r.status='已取消'; saveRecords(records); renderList(); renderDashboard();
+    // 上次同步後客戶剛好綁了 LINE：雲端已經用 LINE 通知了，不再重複寄信
+    if(d.linePushed){ box.remove(); toast('已婉拒，客戶剛綁定 LINE，已改用 LINE 通知'); return; }
+  }
+  let j=null; try{ j=await ocCall({type:'sendPlainEmail', email:String(r.email).trim(), subject:'關於你的預約｜'+String(r.serviceName||'').split(' - ')[0], body}); }catch(e){}
+  box.remove();
+  if(j&&j.ok) toast('已婉拒，並已寄 Email 通知客戶');
+  else alert('預約已經取消，但 Email 沒有確認寄出。\n\n請先到 Gmail「寄件備份」看有沒有寄出；沒有的話，到最下面「已取消」找到這筆，按「✉️ 寄婉拒 Email」再寄一次。');
+}
 async function rejectBookingFull(id){
   const r=records.find(x=>x.id===id); if(!r)return;
+  if(canEmailOnly(r)){ openRejectEmail(id); return; }
   if(!confirm(`確定要婉拒「${r.name}」這筆預約嗎？\n系統會發送LINE通知，告訴客戶這個時段已滿、請他重新選擇時間。`)) return;
   if(!webhookUrl || !r.code){ toast('尚未設定雲端網址，無法通知客戶'); return; }
   try{
