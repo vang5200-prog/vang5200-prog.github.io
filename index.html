@@ -544,6 +544,7 @@ body.admin-mode #adminView{ display:block; }
 .kb-head .kb-n{ font-size:14px; font-weight:800; padding:2px 10px; border-radius:999px; background:#fff; border:1px solid #EADFC8; }
 .kb-empty{ text-align:center; color:#B5AC99; font-size:14.5px; padding:18px 6px; }
 .kb-swipe{ display:none; font-size:13.5px; color:#999; margin:0 0 8px; }
+.rec-card.code-hit{ outline:3px solid #E8A33D; outline-offset:2px; box-shadow:0 0 0 6px rgba(232,163,61,.18); }
 .kb-other{ margin-top:14px; background:#F6F4F0; border:1px solid #E6E1D8; border-radius:16px; padding:10px 12px; }
 .kb-other summary{ cursor:pointer; font-weight:800; color:#8A8273; font-size:15.5px; }
 @media (max-width:899px){
@@ -933,7 +934,7 @@ function getLinkParam(name){
 
     <div class="admin-section" id="tab-list">
       <div class="toolbar">
-        <input type="text" id="searchInput" placeholder="搜尋客戶姓名 / Email" autocomplete="new-password" name="rt_search_field_v2" autocorrect="off" autocapitalize="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')">
+        <input type="text" id="searchInput" placeholder="搜尋姓名 / Email / 預約代碼" autocomplete="new-password" name="rt_search_field_v2" autocorrect="off" autocapitalize="off" spellcheck="false" readonly onfocus="this.removeAttribute('readonly')">
         <select id="filterStatus">
           <option value="">全部狀態</option>
           <option value="待確認">待確認</option>
@@ -2116,7 +2117,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-18-178';
+const SITE_VERSION = 'v2026-12-18-179';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3968,10 +3969,12 @@ function sortPendingFirst(a,b){
 function renderList(){
   renderFilterOptions();
   const q=(document.getElementById('searchInput').value||'').toLowerCase();
+  // 預約代碼：客戶貼過來的常常帶「🔑 代碼：」或空白，先去掉再比對（不分大小寫）
+  const qc=q.replace(/🔑|代碼|[\s:：]/g,'').toUpperCase();
   const st=document.getElementById('filterStatus').value;
   const sv=document.getElementById('filterService').value;
   let list = records.filter(r=>{
-    const mq=!q || r.name.toLowerCase().includes(q) || (r.email||'').toLowerCase().includes(q);
+    const mq=!q || r.name.toLowerCase().includes(q) || (r.email||'').toLowerCase().includes(q) || (qc.length>=3 && String(r.code||'').toUpperCase().includes(qc));
     const ms=!st || r.status===st;
     const msv=!sv || r.serviceId===sv;
     return mq&&ms&&msv;
@@ -3979,7 +3982,7 @@ function renderList(){
   const c=document.getElementById('listContainer');
   if(!list.length){ c.innerHTML=`<div class="empty-state">還沒有符合條件的預約紀錄</div>`; return; }
   const card = r=>`
-    <div class="rec-card${isAwaitPay(r)?' awaitpay':''}">
+    <div class="rec-card${isAwaitPay(r)?' awaitpay':''}" data-code="${esc(String(r.code||'').toUpperCase())}">
       <div class="rec-top">
         <div><div class="rec-name">${esc(r.name)}</div><div class="rec-meta">${esc(r.email||'未留Email')}</div></div>
         ${statusBadge(r)}
@@ -4060,7 +4063,17 @@ function kbJump(key){
   if(kb && kb.scrollWidth > kb.clientWidth + 4){ kb.scrollTo({left: el.offsetLeft - kb.offsetLeft, behavior:'smooth'}); kb.scrollIntoView({behavior:'smooth', block:'start'}); }
   else el.scrollIntoView({behavior:'smooth', block:'start'});
 }
-document.getElementById('searchInput')?.addEventListener('input', renderList);
+document.getElementById('searchInput')?.addEventListener('input', ()=>{ renderList(); jumpToCodeHit(); });
+/* 搜尋框輸入完整的預約代碼 → 自動捲到那張卡片、框起來（在「已取消」區也會自動展開） */
+function jumpToCodeHit(){
+  const q=(document.getElementById('searchInput').value||'').replace(/🔑|代碼|[\s:：]/g,'').toUpperCase();
+  if(q.length<3) return;
+  const hit=[...document.querySelectorAll('#listContainer .rec-card')].find(el=>el.dataset.code===q);
+  if(!hit) return;
+  const d=hit.closest('details'); if(d) d.open=true;
+  const col=hit.closest('.kb'); if(col && hit.closest('.kb-col')) col.scrollLeft=hit.closest('.kb-col').offsetLeft-col.offsetLeft;
+  hit.classList.add('code-hit'); hit.scrollIntoView({behavior:'smooth',block:'center'});
+}
 document.getElementById('filterStatus')?.addEventListener('change', renderList);
 document.getElementById('filterService')?.addEventListener('change', renderList);
 /* 同步狀態列：顯示「上次同步成功的時間」；失敗時用紅字說明原因，不會再默默停在舊名單 */
