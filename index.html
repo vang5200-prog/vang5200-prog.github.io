@@ -528,6 +528,23 @@ body.admin-mode #adminView{ display:block; }
 .rec-actions button.primary{ border-color:var(--gold-border); color:var(--gold-text); }
 .rec-actions button.danger{ border-color:#EBD3CE; color:#B4756A; }
 .empty-state{ text-align:center; padding:40px 10px; color:#999; font-size:15.5px; }
+/* 預約清單三欄：待確認／已確認／已完成（電腦並排，手機左右滑） */
+.admin-main:has(#tab-list.active){ max-width:1320px !important; }
+.kb-jump{ display:flex; gap:6px; flex-wrap:wrap; margin:0 0 10px; }
+.kb-jump button{ font-family:inherit; cursor:pointer; border:1.5px solid #EADFC8; background:#fff; color:var(--brown); font-size:14.5px; font-weight:800; padding:6px 14px; border-radius:999px; }
+.kb{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; align-items:start; }
+.kb-col{ background:#FBF8F2; border:1px solid #EFE6D4; border-radius:16px; padding:10px; min-width:0; }
+.kb-head{ display:flex; justify-content:space-between; align-items:center; font-weight:900; font-size:16.5px; padding:4px 6px 10px; }
+.kb-head .kb-n{ font-size:14px; font-weight:800; padding:2px 10px; border-radius:999px; background:#fff; border:1px solid #EADFC8; }
+.kb-empty{ text-align:center; color:#B5AC99; font-size:14.5px; padding:18px 6px; }
+.kb-swipe{ display:none; font-size:13.5px; color:#999; margin:0 0 8px; }
+.kb-other{ margin-top:14px; background:#F6F4F0; border:1px solid #E6E1D8; border-radius:16px; padding:10px 12px; }
+.kb-other summary{ cursor:pointer; font-weight:800; color:#8A8273; font-size:15.5px; }
+@media (max-width:899px){
+  .kb{ display:flex; overflow-x:auto; scroll-snap-type:x mandatory; -webkit-overflow-scrolling:touch; padding-bottom:6px; }
+  .kb-col{ flex:0 0 88%; scroll-snap-align:start; }
+  .kb-swipe{ display:block; }
+}
 
 .settings-item{ display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid #F0E8D8; }
 .settings-item:last-child{ border-bottom:none; }
@@ -2087,7 +2104,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-18-174';
+const SITE_VERSION = 'v2026-12-18-175';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3947,7 +3964,7 @@ function renderList(){
   }).sort(sortPendingFirst);
   const c=document.getElementById('listContainer');
   if(!list.length){ c.innerHTML=`<div class="empty-state">還沒有符合條件的預約紀錄</div>`; return; }
-  c.innerHTML = list.map(r=>`
+  const card = r=>`
     <div class="rec-card">
       <div class="rec-top">
         <div><div class="rec-name">${esc(r.name)}</div><div class="rec-meta">${esc(r.email||'未留Email')}</div></div>
@@ -4004,7 +4021,30 @@ function renderList(){
         <button class="danger" onclick="deleteRecord('${r.id}')">刪除</button>
       </div>
       ${(()=>{ const cnt = records.filter(x=>x.email && x.email===r.email && x.status==='無故爽約').length; return cnt>0 ? `<div style="font-size:14px; color:#A64545; margin-top:6px;">⚠️ 此客戶過去無故爽約 ${cnt} 次${cnt>=3?'（已達禁止預約門檻，請留意）':''}</div>` : ''; })()}
-    </div>`).join('');
+    </div>`;
+  // 三欄：待確認、已確認（日期近的在上面）、已完成（最近完成的在上面）；已取消等收在最下面。狀態一改，重畫時就會自動移到對的欄
+  const t = r=>{ const x = new Date(r.datetime).getTime(); return isNaN(x) ? 0 : x; };
+  const asc = (a,b)=>t(a)-t(b), desc = (a,b)=>t(b)-t(a);
+  const cols = [
+    { key:'pending', title:'🟡 待確認', color:'#B07A00', items:list.filter(r=>r.status==='待確認').sort(asc) },
+    { key:'confirmed', title:'🟢 已確認', color:'#4C7A2E', items:list.filter(r=>r.status==='已確認').sort(asc) },
+    { key:'done', title:'✅ 已完成', color:'#5B6B8A', items:list.filter(r=>r.status==='已完成').sort(desc) },
+  ];
+  const others = list.filter(r=>!['待確認','已確認','已完成'].includes(r.status)).sort(desc);
+  const oldKb = c.querySelector('.kb'), keepX = oldKb ? oldKb.scrollLeft : 0;
+  const wasOpen = !!(c.querySelector('.kb-other') && c.querySelector('.kb-other').open);
+  c.innerHTML = `<div class="kb-jump">${cols.map(k=>`<button type="button" onclick="kbJump('${k.key}')" style="color:${k.color};">${k.title} ${k.items.length}</button>`).join('')}${others.length?`<button type="button" onclick="kbJump('other')" style="color:#8A8273;">⚪ 取消／爽約 ${others.length}</button>`:''}</div>
+    <div class="kb-swipe">👉 左右滑動可以看其他欄</div>
+    <div class="kb">${cols.map(k=>`<div class="kb-col" id="kb_${k.key}"><div class="kb-head" style="color:${k.color};"><span>${k.title}</span><span class="kb-n">${k.items.length}</span></div>${k.items.length ? k.items.map(card).join('') : '<div class="kb-empty">目前沒有</div>'}</div>`).join('')}</div>
+    ${others.length?`<details class="kb-other" id="kb_other" ${(wasOpen || (st && !['待確認','已確認','已完成'].includes(st)))?'open':''}><summary>⚪ 已取消／臨時取消／無故爽約（${others.length}）　點我展開</summary><div style="margin-top:10px;">${others.map(card).join('')}</div></details>`:''}`;
+  const newKb = c.querySelector('.kb'); if(newKb && keepX) newKb.scrollLeft = keepX;
+}
+function kbJump(key){
+  const el = document.getElementById('kb_'+key); if(!el) return;
+  if(key==='other'){ el.open = true; el.scrollIntoView({behavior:'smooth', block:'start'}); return; }
+  const kb = el.parentElement;
+  if(kb && kb.scrollWidth > kb.clientWidth + 4){ kb.scrollTo({left: el.offsetLeft - kb.offsetLeft, behavior:'smooth'}); kb.scrollIntoView({behavior:'smooth', block:'start'}); }
+  else el.scrollIntoView({behavior:'smooth', block:'start'});
 }
 document.getElementById('searchInput')?.addEventListener('input', renderList);
 document.getElementById('filterStatus')?.addEventListener('change', renderList);
