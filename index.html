@@ -1806,6 +1806,11 @@ function campaignFullName(svc){
   return /\d+\s*分鐘/.test(svc.name) ? svc.name : (svc.name + '（' + (Number(svc.campaignMinutes)||45) + '分鐘）');
 }
 function campaignList(){ return services.filter(s=>s.isCampaign && !s.hidden); }
+/* 限時限額活動的「最早可預約日期」（campaignStartDate，YYYY-MM-DD；空白＝不限）：還沒到的日期不能選；
+   那一個月提早開放（例如 12 月就能先約 2 月），不用等每月 10 號，之後的月份照原本規則 */
+function campStartOf(s){ const v = String((s && s.isCampaign && s.campaignStartDate) || ''); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; }
+function campStartLabel(v){ return v ? (Number(v.slice(5,7))+'/'+Number(v.slice(8,10))) : ''; }
+function selectedPfService(){ const el = document.getElementById('pf_service'); return el ? services.find(s=>s.id===el.value) : null; }
 function campaignStateOf(s){
   const manual = s.campaignState || 'open';
   if(manual==='ended') return 'ended';
@@ -1842,6 +1847,7 @@ function renderCampaignCards(){
       ${s.subtitle?`<div class="card-subtitle">${esc(s.subtitle)}</div>`:''}
       <p class="card-desc">${richText(s.desc||'')}</p>
       ${s.note?`<p class="card-note">${richText(s.note)}</p>`:''}
+      ${(st==='open' && campStartOf(s) > toLocalDateStr(new Date()))?`<div style="margin:12px 0 0; padding:10px 14px; border-radius:12px; background:#EEF7E8; color:#4C7A2E; font-weight:800; font-size:15.5px;">📅 ${campStartLabel(campStartOf(s))} 起可預約（現在就能先報名、選日期）</div>`:''}
       ${st==='open'?`<div style="margin:12px 0 0; padding:12px 14px; border-radius:12px; background:#FFF8E8; border:1px solid #F0DFA8; font-size:14px; line-height:1.8; color:#6b5a1e; white-space:pre-line;">${esc(campaignTermsOf(s))}</div>`:''}
       ${btn}
     </div>`;
@@ -2071,7 +2077,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-17-171';
+const SITE_VERSION = 'v2026-12-18-172';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -2373,6 +2379,8 @@ function isNextMonthOpenNow(){
 // 判斷某個「年-月」是不是目前開放預約的月份：當月一定開放，下個月要等10號中午12點過後才開放
 function isMonthOpenForBooking(year, month){
   const now = new Date();
+  const cs = campStartOf(selectedPfService());
+  if(cs && year===Number(cs.slice(0,4)) && month===Number(cs.slice(5,7))-1) return true;
   if(year===now.getFullYear() && month===now.getMonth()) return true;
   let nextM = now.getMonth()+1, nextY = now.getFullYear();
   if(nextM>11){ nextM=0; nextY++; }
@@ -2382,6 +2390,7 @@ function isMonthOpenForBooking(year, month){
 // 判斷某一天為什麼不能選：不能選回傳原因字串，可以選回傳 null
 function isDateDisabledReason(dateStr){
   if(dateStr < earliestBookableDate()) return 'past';
+  { const cs = campStartOf(selectedPfService()); if(cs && dateStr < cs) return 'campaignNotYet'; }
   const d = new Date(dateStr+'T00:00:00');
   const weekday = d.getDay();
   // 每次只開放「當月」（以及10號中午12點後開放的下個月）可以預約
@@ -2407,7 +2416,8 @@ function toggleDatePicker(){
   if(!panel) return;
   const opening = panel.style.display==='none' || !panel.style.display;
   if(opening){
-    const cur = document.getElementById('pf_date').value || earliestBookableDate();
+    const cs = campStartOf(selectedPfService());
+    const cur = document.getElementById('pf_date').value || (cs && cs > earliestBookableDate() ? cs : earliestBookableDate());
     const d = new Date(cur+'T00:00:00');
     calendarViewYear = d.getFullYear();
     calendarViewMonth = d.getMonth();
@@ -2465,10 +2475,12 @@ function renderDatePicker(){
   // 但不能無限往後翻到更遠、還沒有意義的月份
   let maxY = earliest.getFullYear(), maxM = earliest.getMonth();
   if(isNextMonthOpenNow()){ maxM++; if(maxM>11){ maxM=0; maxY++; } }
+  { const cs = campStartOf(svc); if(cs){ const cy = Number(cs.slice(0,4)), cm = Number(cs.slice(5,7))-1; if(cy*12+cm > maxY*12+maxM){ maxY = cy; maxM = cm; } } }
   let previewMaxY = maxY, previewMaxM = maxM+1;
   if(previewMaxM>11){ previewMaxM=0; previewMaxY++; }
   if(nextBtn) nextBtn.disabled = (y > previewMaxY) || (y===previewMaxY && m>=previewMaxM);
-  if(legend) legend.textContent = (svc && svc.isCharity) ? '灰色的日期目前無法預約（非開放時段、非義診開放的星期、當月名額已滿，或還沒到可預約的月份）' : '灰色的日期目前無法預約（已過期、當天不開放，或還沒到可預約的月份）';
+  if(legend && campStartOf(svc) > toLocalDateStr(new Date())) legend.textContent = '這個活動 ' + campStartLabel(campStartOf(svc)) + ' 起才能預約，之前的日期都是灰色';
+  else if(legend) legend.textContent = (svc && svc.isCharity) ? '灰色的日期目前無法預約（非開放時段、非義診開放的星期、當月名額已滿，或還沒到可預約的月份）' : '灰色的日期目前無法預約（已過期、當天不開放，或還沒到可預約的月份）';
   // 選的是善的力量，要另外去查這個月已經被登記掉哪些天、總共用了幾個名額，才能正確反白
   if(svc && svc.isCharity){
     const ym = `${y}-${String(m+1).padStart(2,'0')}`;
@@ -3332,6 +3344,8 @@ async function confirmAndSubmit(confirmPlanChange, confirmSecondBooking){
       alert('很抱歉，這個月的善的力量名額已經額滿，請回上一步選擇其他月份，或選擇其他一般預約項目。');
     } else if(result.error==='charity_time_invalid'){
       alert('很抱歉，這個名額固定只在特定時間開放，請回上一步重新整理頁面後再選擇時段。');
+    } else if(result.error==='campaign_not_started'){
+      alert('很抱歉，這個活動 ' + (result.startLabel||'') + ' 起才能預約，請回上一步重新選擇日期（你的優惠碼不會被扣掉）。');
     } else if(result.error==='day_quota_full'){
       alert('很抱歉，這一天這個項目的名額剛好額滿了，請回上一步選擇其他日期。');
       try{ delete availCache[(pendingBooking.datetime||'').slice(0,10)]; }catch(e){}
@@ -6328,6 +6342,7 @@ function openServiceEdit(id){
       <div class="field full" id="camp_offerWarn" style="display:${((s.campaignOffer||'free')==='free')?'none':''}; background:#FFF4E5; color:#9A5B00; border-radius:10px; padding:10px 12px; font-size:14px; line-height:1.7;">⚠️ 折扣活動的付款流程還沒開放：目前只有「免費」會走自動確認。選折扣類型時，系統會先把這個活動設為「前台隱藏」、也不接受報名，等折扣流程做好再開放。</div>
       <div class="field"><label>每位諮詢時長（分鐘，系統用來算佔用的時段）</label><input id="camp_minutes" type="number" min="5" step="5" value="${s.campaignMinutes||45}"></div>
       <div class="field"><label>限額（名額）</label><input id="camp_quota" type="number" min="1" value="${s.campaignQuota||30}"></div>
+      <div class="field"><label>最早可預約日期（空白＝不限；例如選 2/1，客戶現在就能報名，但只能選 2/1 以後）</label><input id="camp_startDate" type="date" value="${esc(campStartOf(s))}"></div>
       <div class="field"><label>每日限定名額（每天最多收幾位；空白或 0＝不限）</label><input id="camp_dailycap" type="number" min="0" step="1" value="${campDailyCapOf(s)||''}" placeholder="例如 2"></div>
       <div class="field full"><label>客戶送出報名後，超過幾分鐘還沒傳代碼到官方 LINE，就自動取消（名額和優惠碼會自動釋出；填 0＝不自動取消。逾時取消後，客戶用的那組優惠碼會失效，客戶要再報名得換新的碼）</label><input id="camp_autocancel" type="number" min="0" step="5" value="${(s.campaignAutoCancelMin===undefined||s.campaignAutoCancelMin===null||s.campaignAutoCancelMin==='')?10:s.campaignAutoCancelMin}"></div>
       <div class="field full"><label>前台按鈕下方的提示（選填）</label><input id="camp_hint" value="${esc(s.campaignHint||'')}" placeholder="預設：還沒有優惠碼？請至影片底下留言索取 （網址會自動變成可點的連結）"></div>
@@ -6378,6 +6393,7 @@ function saveSvcModal(){
       if(s.campaignOffer!=='free'){ s.hidden = true; alert('已先把這個活動設為「前台隱藏」：折扣活動的付款流程還沒開放，目前不接受報名。等折扣流程做好後，再取消隱藏就能開放。'); }
       s.campaignMinutes = mi; s.campaignQuota = qu;
       { const dc = Math.floor(Number((document.getElementById('camp_dailycap')||{}).value)); s.campaignDailyCap = (dc>0) ? dc : 0; }
+      { const sd = String((document.getElementById('camp_startDate')||{}).value||''); s.campaignStartDate = /^\d{4}-\d{2}-\d{2}$/.test(sd) ? sd : ''; }
       { const ac = Number((document.getElementById('camp_autocancel')||{}).value); s.campaignAutoCancelMin = (isNaN(ac)||ac<0) ? 10 : ac; }
       s.campaignHint = document.getElementById('camp_hint').value.trim();
       s.campaignNotice = document.getElementById('camp_notice').value.trim();
