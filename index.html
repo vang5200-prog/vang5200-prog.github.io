@@ -1003,6 +1003,7 @@ function getLinkParam(name){
             <div class="field"><label>到幾點（不含）</label><input id="availEndHour" type="number" min="1" max="24"></div>
             <div class="field"><label>時段間隔（分鐘）</label><input id="availInterval" type="number" min="5" max="120" step="5"></div>
             <div class="field"><label>時段緩衝（分鐘，兩個預約中間至少間隔）</label><input id="availBuffer" type="number" min="0" max="60" step="5"></div>
+            <div class="field"><label>付款期限（分鐘，傳出匯款資訊後沒回報匯款就自動取消；0＝不限時）</label><input id="availPayDeadline" type="number" min="0" max="1440" step="1"></div>
             <div class="field"><label>每天最多幾組預約名額</label><input id="availCapacity" type="number" min="1"></div>
           </div>
           <p style="font-size:14.5px; color:#999; margin-top:6px; line-height:1.6;">系統會依照客戶選的服務項目時長（名稱裡的「OO分鐘」）自動算出實際會佔用的時間，時段間隔只是決定「每隔幾分鐘可以有一個新的起始時間」，例如設15分鐘，時段就會是 15:00、15:15、15:30...這樣排列。</p>
@@ -1408,6 +1409,7 @@ function defaultAvailability(){
     endHour: 20, // 不含此小時
     slotInterval: 30, // 時段間隔（分鐘），決定可選擇的起始時間刻度
     bufferMinutes: 15, // 每個預約結束後，到下一個預約開始前，至少要空出的緩衝時間
+    payDeadlineMin: 10, // 傳出匯款資訊後幾分鐘內沒回報匯款，就自動取消（0＝不限時）
     dailyCapacity: 5,
     blockedDates: [],   // 整天封鎖，格式 'YYYY-MM-DD'
     blockedSlots: [],   // 單一時段封鎖，格式 'YYYY-MM-DD|HH:00'
@@ -2114,7 +2116,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-18-177';
+const SITE_VERSION = 'v2026-12-18-178';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3091,7 +3093,9 @@ async function loadSlotsForDate(){
     // 另外善的力量固定時段整段都保留給它，不管當天有沒有人真的預約善的力量，其他方案一律視為額滿
     const blockedExact = availability.blockedSlots.includes(dateStr+'|'+hh+'*');   // 後台在日曆畫面點選封鎖的時段（只封這個起始時間）
     const isFull = dayFull || quotaFull || overlapsConfirmed || overlapsPendingCharity || overlapsCharityReserved || blockedExact;
-    const isPendingSlot = !isFull && overlapsPending;
+    // 有人登記但還沒付款的時段，前台照樣顯示「可預約」（不再顯示「可候補」，避免新客人以為約不到）：
+    // 誰先匯款就先確認，另一位會被系統自動婉拒；沒付款的人超過付款期限也會被自動取消
+    const isPendingSlot = false;
     let cls = 'slot-btn';
     if(isPast) cls += ' past';
     else if(isFull) cls += ' full';
@@ -3105,7 +3109,7 @@ async function loadSlotsForDate(){
   else if(quotaFull) hint.textContent = `這天「${selSvc.name.split('/')[0].trim()}」的名額已額滿，請選擇其他日期。`;
   else if(fixedStart!==null) hint.textContent = `善的力量固定於 ${selSvc.charityFixedStart} 開始（約需 ${duration} 分鐘），若已顯示額滿請選擇其他日期。`;
   else if(selSvc && selSvc.isCharity) hint.textContent = `請選擇一個時段（本項目約需 ${duration} 分鐘）`;
-  else hint.textContent = `請選擇一個時段（本項目約需 ${duration} 分鐘）。綠色「可候補」時段表示已有人登記但尚未付款確認。`;
+  else hint.textContent = `請選擇一個時段（本項目約需 ${duration} 分鐘）`;
   if(anySlot && !dayFull && !quotaFull && quotaLeft!==null) hint.textContent += `　🎟️ 這天此項目限定名額，還剩 ${quotaLeft} 名。`;
 }
 function selectSlot(hh, isPendingSlot){
@@ -6078,6 +6082,7 @@ function renderAvailabilitySettings(){
   document.getElementById('availEndHour').value = availability.endHour;
   document.getElementById('availInterval').value = availability.slotInterval || 30;
   document.getElementById('availBuffer').value = availability.bufferMinutes ?? 15;
+  document.getElementById('availPayDeadline').value = availability.payDeadlineMin ?? 10;
   document.getElementById('availCapacity').value = availability.dailyCapacity;
 
   /* 排序：今天以後的，離今天最近的排最上面；已經過去的（本月內）排在下面，越近越前 */
@@ -6107,7 +6112,7 @@ function saveAvailabilityBasic(){
   const buffer = Number(document.getElementById('availBuffer').value);
   const cap = Number(document.getElementById('availCapacity').value);
   if(end<=start){ toast('結束時間要比開始時間晚'); return; }
-  availability.startHour = start; availability.endHour = end; availability.slotInterval = interval||30; availability.bufferMinutes = buffer>=0?buffer:15; availability.dailyCapacity = cap||1;
+  availability.startHour = start; availability.endHour = end; availability.slotInterval = interval||30; availability.bufferMinutes = buffer>=0?buffer:15; { const pd = Number(document.getElementById('availPayDeadline').value); availability.payDeadlineMin = (document.getElementById('availPayDeadline').value!=='' && pd>=0) ? Math.round(pd) : 10; } availability.dailyCapacity = cap||1;
   saveAvailabilityLocal(availability); pushRemoteSettings(); renderAvailabilitySettings();
   toast('開放時段設定已儲存');
 }
