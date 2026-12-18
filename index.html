@@ -1847,7 +1847,13 @@ function renderCampaignCards(){
       ${s.subtitle?`<div class="card-subtitle">${esc(s.subtitle)}</div>`:''}
       <p class="card-desc">${richText(s.desc||'')}</p>
       ${s.note?`<p class="card-note">${richText(s.note)}</p>`:''}
-      ${(st==='open' && campStartOf(s) > toLocalDateStr(new Date()))?`<div style="margin:12px 0 0; padding:10px 14px; border-radius:12px; background:#EEF7E8; color:#4C7A2E; font-weight:800; font-size:15.5px;">📅 ${campStartLabel(campStartOf(s))} 起可預約（現在就能先報名、選日期）</div>`:''}
+      ${(()=>{ if(st!=='open') return '';
+        const showStart = campStartOf(s) > toLocalDateStr(new Date()), note = String(s.campaignStartNote||'').trim();
+        if(!showStart && !note) return '';
+        return `<div style="margin:12px 0 0; padding:10px 14px; border-radius:12px; background:#EEF7E8; color:#4C7A2E;">`
+          + (showStart ? `<div style="font-weight:800; font-size:15.5px;">📅 ${campStartLabel(campStartOf(s))} 起可預約（現在就能先報名、選日期）</div>` : '')
+          + (note ? `<div style="${showStart?'margin-top:6px; ':''}font-size:14.5px; line-height:1.7; white-space:pre-line;">${esc(note)}</div>` : '')
+          + `</div>`; })()}
       ${st==='open'?`<div style="margin:12px 0 0; padding:12px 14px; border-radius:12px; background:#FFF8E8; border:1px solid #F0DFA8; font-size:14px; line-height:1.8; color:#6b5a1e; white-space:pre-line;">${esc(campaignTermsOf(s))}</div>`:''}
       ${btn}
     </div>`;
@@ -2077,7 +2083,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-18-172';
+const SITE_VERSION = 'v2026-12-18-173';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -6343,6 +6349,7 @@ function openServiceEdit(id){
       <div class="field"><label>每位諮詢時長（分鐘，系統用來算佔用的時段）</label><input id="camp_minutes" type="number" min="5" step="5" value="${s.campaignMinutes||45}"></div>
       <div class="field"><label>限額（名額）</label><input id="camp_quota" type="number" min="1" value="${s.campaignQuota||30}"></div>
       <div class="field"><label>最早可預約日期（空白＝不限；例如選 2/1，客戶現在就能報名，但只能選 2/1 以後）</label><input id="camp_startDate" type="date" value="${esc(campStartOf(s))}"></div>
+      <div class="field full"><label>綠色標題下方的備註（選填，前台活動卡片「📅 幾號起可預約」下面顯示；可以換行）</label><textarea id="camp_startNote" rows="3" placeholder="例如：有領過優惠券還沒預約的朋友，僅開放 3 天預約">${esc(s.campaignStartNote||'')}</textarea></div>
       <div class="field"><label>每日限定名額（每天最多收幾位；空白或 0＝不限）</label><input id="camp_dailycap" type="number" min="0" step="1" value="${campDailyCapOf(s)||''}" placeholder="例如 2"></div>
       <div class="field full"><label>客戶送出報名後，超過幾分鐘還沒傳代碼到官方 LINE，就自動取消（名額和優惠碼會自動釋出；填 0＝不自動取消。逾時取消後，客戶用的那組優惠碼會失效，客戶要再報名得換新的碼）</label><input id="camp_autocancel" type="number" min="0" step="5" value="${(s.campaignAutoCancelMin===undefined||s.campaignAutoCancelMin===null||s.campaignAutoCancelMin==='')?10:s.campaignAutoCancelMin}"></div>
       <div class="field full"><label>前台按鈕下方的提示（選填）</label><input id="camp_hint" value="${esc(s.campaignHint||'')}" placeholder="預設：還沒有優惠碼？請至影片底下留言索取 （網址會自動變成可點的連結）"></div>
@@ -6394,6 +6401,7 @@ function saveSvcModal(){
       s.campaignMinutes = mi; s.campaignQuota = qu;
       { const dc = Math.floor(Number((document.getElementById('camp_dailycap')||{}).value)); s.campaignDailyCap = (dc>0) ? dc : 0; }
       { const sd = String((document.getElementById('camp_startDate')||{}).value||''); s.campaignStartDate = /^\d{4}-\d{2}-\d{2}$/.test(sd) ? sd : ''; }
+      s.campaignStartNote = String((document.getElementById('camp_startNote')||{}).value||'').trim();
       { const ac = Number((document.getElementById('camp_autocancel')||{}).value); s.campaignAutoCancelMin = (isNaN(ac)||ac<0) ? 10 : ac; }
       s.campaignHint = document.getElementById('camp_hint').value.trim();
       s.campaignNotice = document.getElementById('camp_notice').value.trim();
