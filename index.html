@@ -1811,9 +1811,13 @@ function campaignList(){ return services.filter(s=>s.isCampaign && !s.hidden); }
 function campStartOf(s){ const v = String((s && s.isCampaign && s.campaignStartDate) || ''); return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; }
 function campStartLabel(v){ return v ? (Number(v.slice(5,7))+'/'+Number(v.slice(8,10))) : ''; }
 function selectedPfService(){ const el = document.getElementById('pf_service'); return el ? services.find(s=>s.id===el.value) : null; }
+/* 報名截止時間（campaignEndAt，YYYY-MM-DDTHH:mm，台灣時間；空白＝不限）：時間一到自動當作「已結束」 */
+function campEndOf(s){ const v = String((s && s.isCampaign && s.campaignEndAt) || ''); return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? v : ''; }
+function campEndPassed(s){ const e = campEndOf(s); if(!e) return false; const n = new Date(); const now = toLocalDateStr(n)+'T'+String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'); return now >= e; }
+function campEndLabel(v){ return v ? (Number(v.slice(5,7))+'/'+Number(v.slice(8,10))+' '+v.slice(11,16)) : ''; }
 function campaignStateOf(s){
   const manual = s.campaignState || 'open';
-  if(manual==='ended') return 'ended';
+  if(manual==='ended' || campEndPassed(s)) return 'ended';
   if(manual==='full') return 'full';
   const auto = campaignStates[s.id];
   if(auto==='ended' || auto==='full') return auto;
@@ -2083,7 +2087,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-18-173';
+const SITE_VERSION = 'v2026-12-18-174';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3538,12 +3542,12 @@ function campDetailHTML(c){
   const stLabel = {open:'🟢 開放中', full:'🟠 已額滿', ended:'⚪ 已結束'};
   const occ = (D.occupied||{})[c.id]||0;
   const quota = Number(c.campaignQuota)||0;
-  const eff = (c.campaignState==='ended') ? 'ended' : ((c.campaignState==='full' || (quota>0 && occ>=quota)) ? 'full' : 'open');
+  const eff = (c.campaignState==='ended' || campEndPassed(c)) ? 'ended' : ((c.campaignState==='full' || (quota>0 && occ>=quota)) ? 'full' : 'open');
   const codes = (D.codes||[]).filter(x=>x.cid===c.id);
   const ppl = (D.participants||[]).filter(x=>x.cid===c.id);
   return `<div style="border:1.5px solid var(--gold-border); border-radius:14px; padding:14px; margin:-4px 0 16px; background:#FFFDF8;${c.hidden?' opacity:.6;':''}">
       <style>.camp-btn{font-family:inherit; cursor:pointer; border:1.5px solid #EBD3CE; background:#fff; color:#B4756A; font-size:14px; font-weight:700; padding:6px 12px; border-radius:999px;}</style>
-      <div style="font-size:14.5px; color:#999;">${stLabel[eff]} ・ 已報名 ${occ} / 限額 ${quota||'不限'}${c.campaignBlockUsed?' ・ 用過免費名額的人不能報名這一波':' ・ 用過免費名額的人仍可報名（名單會標示）'}</div>
+      <div style="font-size:14.5px; color:#999;">${stLabel[eff]} ・ 已報名 ${occ} / 限額 ${quota||'不限'}${c.campaignBlockUsed?' ・ 用過免費名額的人不能報名這一波':' ・ 用過免費名額的人仍可報名（名單會標示）'}${campEndOf(c)?` ・ ⏰ 報名截止 ${campEndLabel(campEndOf(c))}${campEndPassed(c)?'（已過，自動結束）':''}`:''}</div>
       <div style="display:flex; gap:6px; flex-wrap:wrap; margin:10px 0;">
         ${c.campaignState==='ended'?'':`<button class="camp-btn" onclick="campSetState('${c.id}','${c.campaignState==='full'?'open':'full'}')">${c.campaignState==='full'?'🔓 重新開放':'🚫 名額已滿'}</button>`}
         <button class="camp-btn" onclick="campSetState('${c.id}','${c.campaignState==='ended'?'open':'ended'}')">${c.campaignState==='ended'?'🔓 重新開放':'🏁 結束這波活動'}</button>
@@ -6349,6 +6353,7 @@ function openServiceEdit(id){
       <div class="field"><label>每位諮詢時長（分鐘，系統用來算佔用的時段）</label><input id="camp_minutes" type="number" min="5" step="5" value="${s.campaignMinutes||45}"></div>
       <div class="field"><label>限額（名額）</label><input id="camp_quota" type="number" min="1" value="${s.campaignQuota||30}"></div>
       <div class="field"><label>最早可預約日期（空白＝不限；例如選 2/1，客戶現在就能報名，但只能選 2/1 以後）</label><input id="camp_startDate" type="date" value="${esc(campStartOf(s))}"></div>
+      <div class="field"><label>報名截止時間（空白＝不限；時間一到活動自動變成「已結束」，前台不能再報名，沒用掉的優惠碼也跟著失效）</label><input id="camp_endAt" type="datetime-local" value="${esc(campEndOf(s))}"></div>
       <div class="field full"><label>綠色標題下方的備註（選填，前台活動卡片「📅 幾號起可預約」下面顯示；可以換行）</label><textarea id="camp_startNote" rows="3" placeholder="例如：有領過優惠券還沒預約的朋友，僅開放 3 天預約">${esc(s.campaignStartNote||'')}</textarea></div>
       <div class="field"><label>每日限定名額（每天最多收幾位；空白或 0＝不限）</label><input id="camp_dailycap" type="number" min="0" step="1" value="${campDailyCapOf(s)||''}" placeholder="例如 2"></div>
       <div class="field full"><label>客戶送出報名後，超過幾分鐘還沒傳代碼到官方 LINE，就自動取消（名額和優惠碼會自動釋出；填 0＝不自動取消。逾時取消後，客戶用的那組優惠碼會失效，客戶要再報名得換新的碼）</label><input id="camp_autocancel" type="number" min="0" step="5" value="${(s.campaignAutoCancelMin===undefined||s.campaignAutoCancelMin===null||s.campaignAutoCancelMin==='')?10:s.campaignAutoCancelMin}"></div>
@@ -6401,6 +6406,7 @@ function saveSvcModal(){
       s.campaignMinutes = mi; s.campaignQuota = qu;
       { const dc = Math.floor(Number((document.getElementById('camp_dailycap')||{}).value)); s.campaignDailyCap = (dc>0) ? dc : 0; }
       { const sd = String((document.getElementById('camp_startDate')||{}).value||''); s.campaignStartDate = /^\d{4}-\d{2}-\d{2}$/.test(sd) ? sd : ''; }
+      { const ea = String((document.getElementById('camp_endAt')||{}).value||'').slice(0,16); s.campaignEndAt = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(ea) ? ea : ''; }
       s.campaignStartNote = String((document.getElementById('camp_startNote')||{}).value||'').trim();
       { const ac = Number((document.getElementById('camp_autocancel')||{}).value); s.campaignAutoCancelMin = (isNaN(ac)||ac<0) ? 10 : ac; }
       s.campaignHint = document.getElementById('camp_hint').value.trim();
