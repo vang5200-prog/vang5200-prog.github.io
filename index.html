@@ -2117,7 +2117,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-18-179';
+const SITE_VERSION = 'v2026-12-18-180';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4026,6 +4026,7 @@ function renderList(){
             : `<button onclick="toggleWpDone('${r.id}')">🖼️ 桌布做好了（點我記錄）</button>`;
           return html; })()}
         ${(r.status==='待確認' && Number(r.price)>0 && r.lineUserId)?`<button onclick="sendPaymentInfoToCustomer('${r.id}')" style="background:#FFF4E5; border-color:#E8B96A; color:#9A5B00;">💬 傳送應付金額給客戶</button>`:''}
+        ${(r.status==='待確認' && Number(r.price)>0 && !r.lineUserId && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(r.email||'').trim()))?`<button onclick="sendPaymentEmail('${r.id}')" style="background:#EAF2FB; border-color:#9DBFE3; color:#2F5F8F;">✉️ 寄付款資訊 Email</button>`:''}
         ${(r.status==='待確認' && Number(r.price)>0)?`<button onclick="copyVerifyMsg('${r.id}')">📋 複製核對訊息</button>`:''}
         ${(r.status==='已確認'||r.status==='待確認')?`<button onclick="openRescheduleForm('${r.id}')">📆 改期</button>`:''}
         ${r.email?`<button onclick="copyReferralMsg('${r.id}')">🎁 複製推薦連結</button>`:''}
@@ -5867,6 +5868,25 @@ async function sendPaymentInfoToCustomer(id){
     else if(j&&j.error==='no_fee') toast('這筆費用是 0，不需要傳金額');
     else toast('傳送失敗：'+((j&&j.error)||'請稍後再試'));
   }catch(err){ toast('傳送失敗，請檢查網路連線'); }
+}
+/* 客戶沒綁 LINE：把「應付金額＋匯款資訊」寄到客戶的 Email（寄出後記成「待付款」） */
+async function sendPaymentEmail(id){
+  const r=records.find(x=>x.id===id); if(!r) return;
+  if(!webhookUrl){ toast('尚未設定雲端網址'); return; }
+  const em=String(r.email||'').trim();
+  if(!confirm('要把「應付金額 NT$'+Number(r.price||0).toLocaleString()+'」和匯款資訊，寄 Email 給 '+(r.name||'客戶')+'（'+em+'）嗎？\n\n如果這位客戶有特殊折扣，請先到「編輯」改好價格再寄。')) return;
+  const svcName=String(r.serviceName||'').split(' - ')[0];
+  const body=['嗨 '+(r.name||'')+'，', '', '已收到你的預約 🌙', '🕒 預約時間：'+fmtDt(r.datetime), '📌 項目：'+svcName, '']
+    .concat(buildVerifyMsg(r).split('\n').slice(2))
+    .join('\n')
+    .replace('完成匯款後請直接回覆這裡告知', '完成匯款後，請直接回覆這封信，附上匯款帳號「後5碼」或匯款截圖')
+    + '\n\n也歡迎加入官方 LINE、傳送上面的預約代碼，之後的提醒就會用 LINE 通知你 💛';
+  try{
+    const j=await ocCall({type:'sendPlainEmail', email:em, subject:'💰 預約付款資訊｜'+svcName, body});
+    if(j&&j.ok){ toast('已寄出付款資訊 Email'); await markPaySent(r); try{ renderDashboard(); }catch(e){} }
+    else if(j&&j.error==='bad_email') toast('這個 Email 格式不對，請先到「編輯」改好');
+    else toast('寄送失敗：'+((j&&j.error)||'請稍後再試'));
+  }catch(err){ toast('寄送失敗，請檢查網路連線'); }
 }
 function copyVerifyMsg(id){
   const r=records.find(x=>x.id===id); if(!r) return;
