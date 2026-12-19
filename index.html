@@ -2117,7 +2117,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-19-181';
+const SITE_VERSION = 'v2026-12-19-182';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4304,7 +4304,7 @@ function openRejectEmail(id){
         <button type="button" id="rejMailGo" style="padding:10px 18px; border-radius:999px; border:0; background:#A64545; color:#fff; font-weight:800; font-size:15px;">${r.status==='已取消'?'寄出':'婉拒並寄出'}</button>
       </div></div>`;
   document.body.appendChild(box);
-  document.getElementById('rejMailText').value=['嗨 '+(r.name||'')+'，','','謝謝你的預約 🙏','很抱歉，這次的預約我沒有辦法為你安排，已經先幫你取消了。','','🕒 原預約時間：'+fmtDt(r.datetime),'📌 項目：'+String(r.serviceName||'').split(' - ')[0],'🔑 代碼：'+(r.code||''),'','請不用匯款。如果你已經匯款，請直接回覆這封信告訴我，我會幫你處理。','','造成不便敬請見諒，祝福你一切順心 💛'].join('\n');
+  document.getElementById('rejMailText').value=['嗨 '+(r.name||'')+'，','','謝謝你的預約 🙏','因為還沒有收到你加入官方 LINE 並回傳預約代碼，沒辦法用 LINE 聯繫到你，所以改用 Email 通知你。','','很抱歉，這次的預約已經額滿，我先幫你取消了。','','🕒 原預約時間：'+fmtDt(r.datetime),'📌 項目：'+String(r.serviceName||'').split(' - ')[0],'🔑 代碼：'+(r.code||''),'','這筆預約請不用匯款。如果你已經匯款，請直接回覆這封信告訴我，我會幫你處理。','','如果想重新預約，歡迎到官網選擇其他時段：','https://vang5200-prog.github.io/','','送出預約後，記得加入官方 LINE 並回傳預約代碼，我才能順利聯繫到你喔。','','造成不便敬請見諒，期待下次與你見面 💛'].join('\n');
   document.getElementById('rejMailNo').onclick=()=>box.remove();
   document.getElementById('rejMailGo').onclick=()=>sendRejectEmail(id);
 }
