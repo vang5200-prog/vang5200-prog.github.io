@@ -2117,7 +2117,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-19-182';
+const SITE_VERSION = 'v2026-12-19-183';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -2950,6 +2950,17 @@ function quotaSvcLabel(q){
   const s = services.find(x=>x.id===q.svcId);
   return s ? adminSvcLabel(s) : '（已刪除的項目）';
 }
+/* ---------- 固定時段：某個項目只開放指定的幾個開始時間（後台「編輯」項目裡設定） ----------
+   fixedSlotsOn 開關、fixedSlots ['15:00',…]、fixedSlotsFrom 從哪天開始、fixedSlotsKeepDates 維持原本時段的日期（開啟當下已經有人預約的日子）。
+   只影響前台「可以選哪些時間」，已經存在的預約完全不會被更動。回傳分鐘陣列；null＝照原本一整排時段。 */
+function fixedSlotsOf(s){ return (s && s.fixedSlotsOn && !s.isCharity && Array.isArray(s.fixedSlots)) ? s.fixedSlots.filter(x=>/^\d{2}:\d{2}$/.test(x)).sort() : []; }
+function fixedSlotMinutesFor(s, dateStr){
+  const list = fixedSlotsOf(s);
+  if(!list.length) return null;
+  if(s.fixedSlotsFrom && dateStr < s.fixedSlotsFrom) return null;
+  if((s.fixedSlotsKeepDates||[]).includes(dateStr)) return null;
+  return list.map(x=>Number(x.slice(0,2))*60 + Number(x.slice(3,5)));
+}
 async function loadSlotsForDate(){
   selectedSlotHour = null;
   const dateStr = document.getElementById('pf_date').value;
@@ -3069,7 +3080,10 @@ async function loadSlotsForDate(){
     ? (Number(selSvc.charityFixedStart.slice(0,2))*60 + Number(selSvc.charityFixedStart.slice(3,5)))
     : null;
   const slotStarts = [];
-  if(fixedStart!==null){
+  const customStarts = fixedSlotMinutesFor(selSvc, dateStr); // 後台設定的固定時段
+  if(customStarts){
+    customStarts.forEach(t=>slotStarts.push(t));
+  } else if(fixedStart!==null){
     if(fixedStart>=openStart && fixedStart+duration<=openEnd) slotStarts.push(fixedStart);
   } else {
     for(let t=openStart; t+duration<=openEnd; t+=interval) slotStarts.push(t);
@@ -6071,7 +6085,7 @@ function renderSettings(){
 function renderServiceSettings(){
   const normalSvcs = services;
   document.getElementById('serviceSettingsList').innerHTML = normalSvcs.map((s,idx)=>`
-    <div class="settings-item"${s.hidden?' style="opacity:.55;"':''}><div><b>${s.hidden?'🙈 ':''}${esc(adminSvcLabel(s))}</b>${campDailyCapOf(s)?'<span style="margin-left:8px; font-size:13px; color:#6E9B74;">（每天限 '+campDailyCapOf(s)+' 名）</span>':''}${s.hidden?'<span style="margin-left:8px; font-size:13px; color:#b25;">（暫時隱藏中，客戶看不到）</span>':''}<div class="d">${s.isFree?'免費':'NT$'+Number(s.price).toLocaleString()}${s.subtitle?' · '+esc(s.subtitle):''} · ${esc(s.desc||'')}${s.locationNote?' · 地點說明：'+esc(s.locationNote):''}</div></div>
+    <div class="settings-item"${s.hidden?' style="opacity:.55;"':''}><div><b>${s.hidden?'🙈 ':''}${esc(adminSvcLabel(s))}</b>${campDailyCapOf(s)?'<span style="margin-left:8px; font-size:13px; color:#6E9B74;">（每天限 '+campDailyCapOf(s)+' 名）</span>':''}${s.hidden?'<span style="margin-left:8px; font-size:13px; color:#b25;">（暫時隱藏中，客戶看不到）</span>':''}${fixedSlotsOf(s).length?'<div style="font-size:13.5px; color:#6E9B74;">⏰ 固定時段：'+esc(fixedSlotsOf(s).join('、'))+(s.fixedSlotsFrom?'（'+esc(s.fixedSlotsFrom.replace(/-/g,'/'))+' 起）':'')+'</div>':''}<div class="d">${s.isFree?'免費':'NT$'+Number(s.price).toLocaleString()}${s.subtitle?' · '+esc(s.subtitle):''} · ${esc(s.desc||'')}${s.locationNote?' · 地點說明：'+esc(s.locationNote):''}</div></div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
         <button ${idx===0?'disabled style="opacity:.3;"':''} onclick="moveService('${s.id}',-1)" title="往前移">⬆ 上移</button>
         <button ${idx===normalSvcs.length-1?'disabled style="opacity:.3;"':''} onclick="moveService('${s.id}',1)" title="往後移">⬇ 下移</button>
@@ -6260,7 +6274,10 @@ function blkRenderSlots(){
   const confirmedCount = info.filter(x=>x.status==='已確認').length;
   const dayFull = confirmedCount >= availability.dailyCapacity;
   let cells = '';
-  for(let t=openStart; t+dur<=openEnd; t+=interval){
+  const blkSvcEl = document.getElementById('blkSvc');
+  const blkStarts = fixedSlotMinutesFor(blkSvcEl ? services.find(x=>x.id===blkSvcEl.value) : null, ds) || [];
+  if(!blkStarts.length) for(let t=openStart; t+dur<=openEnd; t+=interval) blkStarts.push(t);
+  for(const t of blkStarts){
     const hh = String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
     const overl = x => t < x.b && (t+dur) > x.a;
     const bookHit = info.filter(overl);
@@ -6495,6 +6512,7 @@ function openServiceEdit(id){
       <div class="field full"><label>報名前客戶必須勾選同意的說明（空白＝使用預設說明）</label><textarea id="camp_terms" rows="5" placeholder="${esc(DEFAULT_CAMPAIGN_TERMS)}">${esc(s.campaignTerms||'')}</textarea></div>
       <div class="field full"><label style="display:flex; align-items:flex-start; gap:8px; font-size:14.5px; cursor:pointer;"><input type="checkbox" id="camp_block" ${s.campaignBlockUsed?'checked':''} style="margin-top:4px;"> <span>以前用過免費名額的人，這一波不能報名（前台只會顯示「這次名額已額滿」，不會告訴他原因）。不勾＝仍可報名，但報名名單會標示他以前用過，由你決定要不要處理。</span></label></div>`);
   }
+  fsInit(s);
   document.getElementById('svcModalOverlay').classList.add('open');
 }
 function openAddonEdit(id){
@@ -6515,6 +6533,102 @@ function openAddonEdit(id){
   `;
   document.getElementById('svcModalOverlay').classList.add('open');
 }
+/* ---------- 後台：固定時段設定 ---------- */
+let fsEdit = null;
+function fsInit(s){
+  fsEdit = { id:s.id, wasOn: !!s.fixedSlotsOn, loading:false, seq:0,
+    times: (Array.isArray(s.fixedSlots) && s.fixedSlots.length) ? s.fixedSlots.slice() : ['15:00','16:15','17:30','18:45'],
+    keep: (s.fixedSlotsKeepDates||[]).slice() };
+  const today = toLocalDateStr(new Date());
+  const from = s.fixedSlotsFrom || (today < '2027-01-01' ? '2027-01-01' : today);
+  document.getElementById('svcModalFields').insertAdjacentHTML('beforeend', `
+    <div style="grid-column:1/-1; margin-top:6px; padding-top:14px; border-top:1px dashed #EADFC8;">
+      <label style="display:flex; align-items:center; gap:8px; font-size:15.5px; font-weight:700; color:var(--brown); cursor:pointer;">
+        <input type="checkbox" id="fs_on" ${s.fixedSlotsOn?'checked':''} style="width:16px; height:16px; accent-color:var(--gold-border);" onchange="fsToggle()">
+        ⏰ 這個項目只開放固定時段
+      </label>
+      <div style="font-size:13.5px; color:#999; margin-top:4px; line-height:1.6;">打勾後，客戶選這個項目時只會看到下面這幾個開始時間。不打勾＝照原本一整排時段。已經預約的客戶不會被更動。</div>
+      <div id="fs_box" style="display:${s.fixedSlotsOn?'block':'none'}; margin-top:12px;">
+        <label style="font-size:14.5px; font-weight:700;">開放的開始時間</label>
+        <div id="fs_times" style="display:flex; gap:8px; flex-wrap:wrap; margin:6px 0;"></div>
+        <button type="button" class="btn btn-outline" style="margin:0; width:auto; padding:8px 14px; font-size:14.5px;" onclick="fsAddTime()">＋ 增加時段</button>
+        <div id="fs_warn" style="font-size:14px; color:#9A5B00; line-height:1.6; margin-top:8px;"></div>
+        <div class="field" style="margin-top:12px;"><label>從哪一天開始用固定時段（這天以前照原本的時段）</label><input id="fs_from" type="date" value="${esc(from)}" onchange="if(!fsEdit.wasOn) fsLoadBooked()"></div>
+        <label style="font-size:14.5px; font-weight:700;">維持原本時段的日期</label>
+        <div style="font-size:13.5px; color:#999; line-height:1.6;">第一次開啟時，已經有人預約的日期會自動列在這裡，不套用固定時段。按 ✕ 拿掉，那天就改用固定時段。</div>
+        <div id="fs_keep" style="display:flex; gap:8px; flex-wrap:wrap; margin:8px 0;"></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;"><input id="fs_keepNew" type="date" style="width:auto; padding:8px; border-radius:10px; border:1.5px solid #EADFC8; font-size:15px;"><button type="button" class="btn btn-outline" style="margin:0; width:auto; padding:8px 14px; font-size:14.5px;" onclick="fsAddKeep()">＋ 加入日期</button></div>
+      </div>
+    </div>`);
+  fsRender();
+}
+function fsRender(){
+  const btn = 'margin:0; padding:6px 10px; border:1.5px solid #EADFC8; border-radius:10px; background:#fff; cursor:pointer; font-size:14.5px;';
+  document.getElementById('fs_times').innerHTML = fsEdit.times.map((t,i)=>`<span style="display:inline-flex; gap:4px; align-items:center;"><input type="time" value="${esc(t)}" aria-label="開始時間" style="width:auto; padding:8px; border-radius:10px; border:1.5px solid #EADFC8; font-size:15px;" onchange="fsEdit.times[${i}]=this.value; fsWarn()"><button type="button" aria-label="刪除 ${esc(t)}" style="${btn}" onclick="fsEdit.times.splice(${i},1); fsRender()">✕</button></span>`).join('');
+  document.getElementById('fs_keep').innerHTML = fsEdit.loading ? '<span style="font-size:14px; color:#999;">正在讀取已經有預約的日期…</span>'
+    : (fsEdit.keep.sort().map(d=>`<button type="button" style="${btn}" onclick="fsEdit.keep=fsEdit.keep.filter(x=>x!=='${esc(d)}'); fsRender()">${esc(d.replace(/-/g,'/'))} ✕</button>`).join('') || '<span style="font-size:14px; color:#999;">（沒有）</span>');
+  fsWarn();
+}
+function fsNeedMinutes(){
+  const s = services.find(x=>x.id===fsEdit.id) || {};
+  const nameEl = document.getElementById('svc_name'), tiersEl = document.getElementById('svc_tiers'), minEl = document.getElementById('camp_minutes');
+  const tiers = parseTiers(tiersEl ? tiersEl.value.split('\n').map(t=>t.trim()).filter(Boolean) : s.tiers).map(t=>getDurationMinutes(t.label));
+  if(tiers.length) return Math.max(...tiers);
+  if(minEl) return Number(minEl.value)||45;
+  return getDurationMinutes(nameEl ? nameEl.value : s.name);
+}
+function fsWarn(){
+  const el = document.getElementById('fs_warn'); if(!el) return;
+  const need = fsNeedMinutes(), buf = availability.bufferMinutes ?? 15;
+  const ts = fsEdit.times.filter(Boolean).sort(), m = x=>Number(x.slice(0,2))*60+Number(x.slice(3,5));
+  const bad = [];
+  for(let i=1;i<ts.length;i++) if(m(ts[i])-m(ts[i-1]) < need+buf) bad.push(ts[i-1]+' 和 '+ts[i]);
+  el.textContent = bad.length ? '⚠️ '+bad.join('、')+' 靠太近：諮詢 '+need+' 分鐘＋休息 '+buf+' 分鐘，要相隔至少 '+(need+buf)+' 分鐘。照樣可以儲存，但其中一個被約走後，另一個會顯示額滿。' : '';
+}
+function fsAddTime(){
+  const ts = fsEdit.times.filter(Boolean).sort(), last = ts[ts.length-1];
+  let next = last ? Number(last.slice(0,2))*60+Number(last.slice(3,5)) + fsNeedMinutes() + (availability.bufferMinutes ?? 15) : 15*60;
+  if(next > 23*60+59) next = 23*60;
+  fsEdit.times.push(String(Math.floor(next/60)).padStart(2,'0')+':'+String(next%60).padStart(2,'0')); fsRender();
+}
+function fsAddKeep(){
+  const v = document.getElementById('fs_keepNew').value;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(v)){ toast('請先選日期'); return; }
+  if(!fsEdit.keep.includes(v)) fsEdit.keep.push(v);
+  fsRender();
+}
+function fsToggle(){
+  const on = document.getElementById('fs_on').checked;
+  document.getElementById('fs_box').style.display = on ? 'block' : 'none';
+  if(on && !fsEdit.wasOn) fsLoadBooked();
+}
+/* 查開始日之後（最多 120 天）哪些日期已經有人預約（待確認＋已確認，任何項目），自動列入「維持原本時段」 */
+async function fsLoadBooked(){
+  const st = fsEdit, seq = ++st.seq, today = toLocalDateStr(new Date());
+  let from = document.getElementById('fs_from').value || today; if(from < today) from = today;
+  st.loading = true; fsRender();
+  let dates = records.filter(r=>r.status==='已確認'||r.status==='待確認').map(r=>(r.datetime||'').slice(0,10)), failed = false;
+  try{
+    const data = await fetchWebhookJson(webhookUrl + (webhookUrl.includes('?')?'&':'?') + 'action=availabilityRange&from=' + from + '&days=120');
+    if(!data || !data.ok || !data.days) throw new Error('no data');
+    dates = dates.concat(Object.keys(data.days));
+  }catch(err){ failed = true; }
+  if(fsEdit !== st || seq !== st.seq) return;
+  st.loading = false;
+  dates.forEach(d=>{ if(d >= from && !st.keep.includes(d)) st.keep.push(d); });
+  if(document.getElementById('fs_keep')) fsRender();
+  if(failed) alert('沒辦法從雲端讀到最新的預約日期，下面列的可能不完整。請先取消勾選再勾一次，或自己加入日期後再儲存。');
+}
+/* 儲存前檢查：回傳 null＝有問題不要存 */
+function fsCollect(){
+  const on = document.getElementById('fs_on').checked;
+  const times = Array.from(new Set(fsEdit.times.filter(t=>/^\d{2}:\d{2}$/.test(t)))).sort();
+  const from = document.getElementById('fs_from').value || '';
+  if(on && fsEdit.loading){ toast('正在讀取已預約的日期，請等一下再儲存'); return null; }
+  if(on && !times.length){ toast('請至少設定一個固定時段'); return null; }
+  if(on && !from){ toast('請選擇固定時段從哪一天開始'); return null; }
+  return { on, times, from, keep: fsEdit.keep.slice().sort() };
+}
 function closeSvcModal(){
   document.getElementById('svcModalOverlay').classList.remove('open'); svcEditMode=null; svcEditId=null;
   if(svcNewCampId){ services = services.filter(x=>x.id!==svcNewCampId); svcNewCampId = null; renderServiceSettings(); }
@@ -6528,6 +6642,7 @@ function saveSvcModal(){
   if(!name){ toast('請輸入名稱'); return; }
   if(svcEditMode==='service'){
     const s = services.find(x=>x.id===svcEditId); if(!s) return;
+    const fs = fsCollect(); if(!fs) return;
     if(s.isCampaign){
       const mi = Number((document.getElementById('camp_minutes')||{}).value)||0, qu = Number((document.getElementById('camp_quota')||{}).value)||0;
       if(mi<5){ toast('請輸入諮詢時長（分鐘）'); return; }
@@ -6591,6 +6706,7 @@ function saveSvcModal(){
         if(cdoEl) s.charityDateOverrides = cdoEl.value.split('\n').map(x=>x.trim()).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x));
       }
     }
+    if(fs.on || s.fixedSlots){ s.fixedSlotsOn = fs.on; s.fixedSlots = fs.times; s.fixedSlotsFrom = fs.from; s.fixedSlotsKeepDates = fs.keep; }
     saveServices(services); renderServiceSettings();
   } else if(svcEditMode==='addon'){
     const a = addons.find(x=>x.id===svcEditId); if(!a) return;
