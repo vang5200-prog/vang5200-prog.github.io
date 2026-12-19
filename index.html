@@ -462,6 +462,8 @@ p {
 .dp-day.dp-today{ border-color:var(--gold-border); }
 .dp-day.dp-selected{ background:linear-gradient(135deg,#C6A85A,#E5C97A); color:#2C2C2C; border-color:var(--gold-border); }
 .dp-day.dp-disabled{ background:#F0EDE6; color:#C7C2B6; border-color:#E8E4D9; cursor:not-allowed; }
+.dp-day.dp-full{ background:#FBEDE9; color:#B9786C; border-color:#F0DAD5; line-height:1.15; }
+.dp-day.dp-full small{ display:block; font-size:11px; font-weight:700; white-space:nowrap; }
 .dp-legend{ font-size:16px; color:#999; margin-top:10px; padding-top:8px; border-top:1px dashed #EADFC8; }
 .dp-empty-month-box{
   position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:2;
@@ -875,7 +877,7 @@ function getLinkParam(name){
   <div class="modal" style="max-width:420px; text-align:center;">
     <div style="font-size:38px; margin-bottom:4px;">⚠️</div>
     <h3 style="margin:0 0 10px; font-size:19px; color:var(--brown);">最後一步別忘記！</h3>
-    <p style="font-size:16.5px; line-height:1.8; color:var(--soft-pink); margin:0 0 14px;">預約還沒完成唷，一定要加官方LINE好友並傳送你的預約代碼，這筆預約才會正式成立，我才會收到通知幫你安排 🙏</p>
+    <p id="lineReminderText" style="font-size:16.5px; line-height:1.8; color:var(--soft-pink); margin:0 0 14px;">預約還沒完成唷，一定要加官方LINE好友並傳送你的預約代碼，這筆預約才會正式成立，我才會收到通知幫你安排 🙏</p>
     <div style="background:#FFF8E8; border:1.5px dashed var(--gold-border); border-radius:12px; padding:12px; margin-bottom:16px;">
       <div style="font-size:14.5px; color:var(--soft-pink); margin-bottom:4px;">你的預約代碼</div>
       <div id="lineReminderCode" style="font-size:24px; font-weight:900; letter-spacing:3px; color:var(--gold-text);"></div>
@@ -1005,6 +1007,7 @@ function getLinkParam(name){
             <div class="field"><label>時段間隔（分鐘）</label><input id="availInterval" type="number" min="5" max="120" step="5"></div>
             <div class="field"><label>時段緩衝（分鐘，兩個預約中間至少間隔）</label><input id="availBuffer" type="number" min="0" max="60" step="5"></div>
             <div class="field"><label>付款期限（分鐘，傳出匯款資訊後沒回報匯款就自動取消；0＝不限時）</label><input id="availPayDeadline" type="number" min="0" max="1440" step="1"></div>
+            <div class="field"><label>傳代碼期限（分鐘，網站登記後沒把代碼傳到官方 LINE 就自動取消；0＝不限時）</label><input id="availCodeDeadline" type="number" min="0" max="1440" step="1"></div>
             <div class="field"><label>每天最多幾組預約名額</label><input id="availCapacity" type="number" min="1"></div>
           </div>
           <p style="font-size:14.5px; color:#999; margin-top:6px; line-height:1.6;">系統會依照客戶選的服務項目時長（名稱裡的「OO分鐘」）自動算出實際會佔用的時間，時段間隔只是決定「每隔幾分鐘可以有一個新的起始時間」，例如設15分鐘，時段就會是 15:00、15:15、15:30...這樣排列。</p>
@@ -1346,7 +1349,8 @@ const STATUSES=['待確認','已確認','已完成','已取消','無故爽約','
 const STATUS_CLASS={'待確認':'pending','已確認':'confirmed','已完成':'done','已取消':'cancelled','無故爽約':'noshow','臨時取消':'latecancel'};
 /* 待確認、而且已經傳過「應付金額＋匯款資訊」給客戶 → 顯示成粉紅色「待付款」（實際狀態還是待確認，收到錢後照樣按「確認預約」） */
 function isAwaitPay(r){ return !!r && r.status==='待確認' && !!r.paySent && Number(r.price)>0; }
-function statusBadge(r){ return isAwaitPay(r) ? '<span class="badge awaitpay">💸 待付款</span>' : '<span class="badge '+(STATUS_CLASS[r.status]||'')+'">'+r.status+'</span>'; }
+function isWaitRow(r){ return !!r && r.status==='待確認' && !r.paySent && Number(r.waitAhead)>0; }
+function statusBadge(r){ return isWaitRow(r) ? '<span class="badge" style="background:#EAF3EA; color:#55694F;">⏳ 候補第 '+Number(r.waitAhead)+' 位</span>' : isAwaitPay(r) ? '<span class="badge awaitpay">💸 待付款</span>' : '<span class="badge '+(STATUS_CLASS[r.status]||'')+'">'+r.status+'</span>'; }
 const DEFAULT_LINE='https://lin.ee/5VQ5gbz';
 
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
@@ -2182,7 +2186,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-19-184';
+const SITE_VERSION = 'v2026-12-19-185';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -2301,7 +2305,7 @@ function publicFieldsHTML(){
   `).join('');
   return `
     <div class="field"><label>客戶姓名 <span class="req">*</span></label><input id="pf_name" placeholder="怎麼稱呼你？"></div>
-    <div class="field"><label>Email <span class="req">*</span></label><input id="pf_email" type="email" placeholder="收到通知用"></div>
+    <div class="field"><label>Email <span class="req">*</span></label><input id="pf_email" type="email" placeholder="收到通知用"><div style="font-size:13.5px; color:#999; margin-top:4px; line-height:1.6;">老客戶請填之前預約用的 Email，優惠才會自動套用。</div></div>
     <div class="field"><label>預約項目 <span class="req">*</span></label>
       <select id="pf_service" onchange="onServiceChange()">${svcOptions}</select>
     </div>
@@ -2500,8 +2504,8 @@ function isDateDisabledReason(dateStr){
   const weekday = d.getDay();
   // 每次只開放「當月」（以及10號中午12點後開放的下個月）可以預約
   if(!isMonthOpenForBooking(d.getFullYear(), d.getMonth())) return 'otherMonth';
-  if(availability.blockedDates.includes(dateStr)) return 'blocked';
   if(!availability.days.includes(weekday)) return 'closed';
+  if(availability.blockedDates.includes(dateStr)) return 'blocked';
   const svc = services.find(s=>s.id===document.getElementById('pf_service').value);
   if(svc && svc.isCharity && !isCharityDayForService(svc, dateStr)){
     return 'charity';
@@ -2514,7 +2518,17 @@ function isDateDisabledReason(dateStr){
       if(charityMonthInfo.count>=cap) return 'charityMonthFull';
     }
   }
+  if(isDayAllFull(dateStr, svc)) return 'full';
   return null;
+}
+/* 這些原因在月曆上寫「額滿」；其他（已過去、固定不開放的星期、還沒開放的月份）只顯示灰色 */
+const FULL_REASONS = ['blocked','full','charityDayTaken','charityMonthFull'];
+/* 這一天對目前選的項目來說，是不是每個時段都額滿了（用預先抓好的空位資料算，還沒抓到就當作可以選） */
+function isDayAllFull(dateStr, svc){
+  const c = availCache[dateStr];
+  if(!svc || !c || !c.data) return false;
+  const st = daySlotState(dateStr, svc, c.data);
+  return st.slots.some(x=>x.isFull && !x.isPast) && st.slots.every(x=>x.isFull || x.isPast);
 }
 function toggleDatePicker(){
   const panel = document.getElementById('datePickerPanel');
@@ -2528,6 +2542,7 @@ function toggleDatePicker(){
     calendarViewMonth = d.getMonth();
     renderDatePicker();
     panel.style.display = 'block';
+    if(Date.now() - availRangeAt > 60000) prefetchAvailability(); // 「額滿」用的空位資料太舊就重新抓
   } else {
     panel.style.display = 'none';
   }
@@ -2555,21 +2570,28 @@ function renderDatePicker(){
   const selectedVal = dateEl ? dateEl.value : '';
   const todayStr = toLocalDateStr(new Date());
   const svc = services.find(s=>s.id===document.getElementById('pf_service').value);
-  let html = '';
+  let html = '', fullDays = 0, openDays = 0;
   for(let i=0;i<firstWeekday;i++){ html += '<span class="dp-cell"></span>'; }
   for(let day=1; day<=daysInMonth; day++){
     const dateStr = `${y}-${String(m+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
     const reason = isDateDisabledReason(dateStr);
     const cls = ['dp-day'];
+    const isFullDay = FULL_REASONS.includes(reason);
     if(reason) cls.push('dp-disabled');
+    if(isFullDay){ cls.push('dp-full'); fullDays++; }
+    if(!reason) openDays++;
     if(dateStr===selectedVal) cls.push('dp-selected');
     if(dateStr===todayStr) cls.push('dp-today');
-    html += `<span class="dp-cell"><button type="button" class="${cls.join(' ')}" ${reason?'disabled':''} onclick="pickDate('${dateStr}')">${day}</button></span>`;
+    html += `<span class="dp-cell"><button type="button" class="${cls.join(' ')}" ${reason?'disabled':''} onclick="pickDate('${dateStr}')">${day}${isFullDay?'<small>額滿</small>':''}</button></span>`;
   }
   // 如果整個月都還沒開放（下個月10號中午12點前），中間加一個方框直接說明原因，
   // 不然客戶會只看到滿滿的灰色數字、不知道發生什麼事
   if(!isMonthOpenForBooking(y, m)){
     html += `<div class="dp-empty-month-box">無可預約時段<br>於每月10日中午12點開放</div>`;
+  } else if(fullDays && !openDays){
+    // 這個月剩下的日子都不能約了：直接寫明已額滿，並告訴客戶下個月的狀況
+    const nm = (m+1)%12+1, ny = y + (m===11?1:0);
+    html += `<div class="dp-empty-month-box">${m+1}月已額滿<br>${isMonthOpenForBooking(ny, nm-1) ? `請點右上角 › 看${nm}月` : `${nm}月時段於${m+1}月10日中午12點開放`}</div>`;
   }
   grid.innerHTML = html;
   const earliest = new Date(earliestBookableDate()+'T00:00:00');
@@ -2585,7 +2607,7 @@ function renderDatePicker(){
   if(previewMaxM>11){ previewMaxM=0; previewMaxY++; }
   if(nextBtn) nextBtn.disabled = (y > previewMaxY) || (y===previewMaxY && m>=previewMaxM);
   if(legend && campStartOf(svc) > toLocalDateStr(new Date())) legend.textContent = '這個活動 ' + campStartLabel(campStartOf(svc)) + ' 起才能預約，之前的日期都是灰色';
-  else if(legend) legend.textContent = (svc && svc.isCharity) ? '灰色的日期目前無法預約（非開放時段、非義診開放的星期、當月名額已滿，或還沒到可預約的月份）' : '灰色的日期目前無法預約（已過期、當天不開放，或還沒到可預約的月份）';
+  else if(legend) legend.textContent = (svc && svc.isCharity) ? '標示「額滿」的日期已經約滿；灰色的日期目前無法預約（已過期、非義診開放的星期，或還沒到可預約的月份）' : '標示「額滿」的日期已經約滿；灰色的日期目前無法預約（已過期、當天不開放，或還沒到可預約的月份）';
   // 選的是善的力量，要另外去查這個月已經被登記掉哪些天、總共用了幾個名額，才能正確反白
   if(svc && svc.isCharity){
     const ym = `${y}-${String(m+1).padStart(2,'0')}`;
@@ -2950,6 +2972,8 @@ let slotRequestSeq = 0;
    現在打開網頁就先在背景一次抓好接下來 60 天的忙碌資料存起來，客戶選日期時直接顯示；
    超過 15 秒的資料會在背景重新確認，有變動才更新畫面，所以不會用到太舊的資料。 */
 const availCache = {};
+let availRangeAt = 0;
+let waitlistOn = false; // 後端（Code.gs）部署了候補功能才會變成 true，沒部署前維持原本的做法
 function availKey(d){ return toLocalDateStr(d); }
 async function prefetchAvailability(){
   if(!webhookUrl) return;
@@ -2960,12 +2984,15 @@ async function prefetchAvailability(){
     const data = await res.json();
     if(!data || !data.ok || !data.days) return;
     const t = Date.now();
+    availRangeAt = t; waitlistOn = !!data.wl;
     for(let i=0;i<=60;i++){
       const d = new Date(from.getTime() + i*86400000);
       const k = availKey(d);
       if(availCache[k] && availCache[k].t > t - 1000) continue;
       availCache[k] = { t, data: data.days[k] || { busy:[], pending:[], pendingCharity:[], total:0, svc:{} } };
     }
+    const pn = document.getElementById('datePickerPanel');
+    if(pn && pn.style.display==='block') renderDatePicker();
   }catch(err){ console.warn('預載空位失敗', err); }
 }
 async function refreshAvailabilityInBackground(dateStr, seq){
@@ -2973,9 +3000,11 @@ async function refreshAvailabilityInBackground(dateStr, seq){
     const sep = webhookUrl.includes('?') ? '&' : '?';
     const res = await fetch(webhookUrl + sep + 'action=availability&date=' + dateStr);
     const data = await res.json();
-    const before = JSON.stringify(availCache[dateStr] && availCache[dateStr].data);
+    waitlistOn = !!data.wl;
+    const slim = x=>JSON.stringify(x && [x.busy, x.pending, x.pendingCharity, x.total, x.svc]);
+    const before = slim(availCache[dateStr] && availCache[dateStr].data);
     availCache[dateStr] = { t: Date.now(), data };
-    const changed = before !== JSON.stringify(data);
+    const changed = before !== slim(data);
     if(changed && seq === slotRequestSeq && !selectedSlotHour && document.getElementById('pf_date').value === dateStr){
       loadSlotsForDate();
     }
@@ -3046,7 +3075,7 @@ async function loadSlotsForDate(){
   }
   if(availability.blockedDates.includes(dateStr)){
     grid.innerHTML = '';
-    hint.textContent = '這天目前不開放預約，請選擇其他日期。';
+    hint.textContent = '這天已額滿，請選擇其他日期。';
     return;
   }
   const selSvc = services.find(s=>s.id===document.getElementById('pf_service').value);
@@ -3080,6 +3109,7 @@ async function loadSlotsForDate(){
         const sep = webhookUrl.includes('?') ? '&' : '?';
         const res = await fetch(webhookUrl + sep + 'action=availability&date=' + dateStr);
         data = await res.json();
+        waitlistOn = !!data.wl;
         availCache[dateStr] = { t: Date.now(), data };
       }
       busy = (data.busy || []).map(x=>x.slice());
@@ -3111,6 +3141,27 @@ async function loadSlotsForDate(){
   // 這段查詢等待期間，如果日期或服務已經被改掉，這次結果就整個放棄，避免用舊資料畫出不該出現的時段
   if(mySeq !== slotRequestSeq) return;
   if(document.getElementById('pf_date').value !== dateStr) return;
+  const st = daySlotState(dateStr, selSvc, { busy, pending, pendingCharity, total: dailyTotal, svc: svcCounts });
+  const { duration, dayFull, quotaFull, quotaLeft, fixedStart } = st;
+  const anySlot = st.slots.length > 0;
+  grid.innerHTML = st.slots.map(({t, hh, isPast, isFull, wait})=>{
+    const open = !isPast && !isFull, charity = !!(selSvc && selSvc.isCharity);
+    const cls = 'slot-btn' + (isPast ? ' past' : isFull ? ' full' : wait ? ' pending-slot' : charity ? ' charity-slot' : '');
+    const note = isPast ? '' : isFull ? '額滿' : wait ? '可候補' : charity ? '💛善的力量' : '';
+    return `<button type="button" class="${cls}" ${open?'':'disabled'} onclick="selectSlot('${hh}', ${wait})" id="slotBtn_${t}">${hh}${note?`<br><span style="font-size:13px;">${note}</span>`:''}</button>`;
+  }).join('');
+  if(!anySlot) hint.textContent = '這個服務時長超過開放時段，請聯繫我另外安排。';
+  else if(dayFull) hint.textContent = '這天預約已滿，請選擇其他日期。';
+  else if(quotaFull) hint.textContent = `這天「${selSvc.name.split('/')[0].trim()}」的名額已額滿，請選擇其他日期。`;
+  else if(fixedStart!==null) hint.textContent = `善的力量固定於 ${selSvc.charityFixedStart} 開始（約需 ${duration} 分鐘），若已顯示額滿請選擇其他日期。`;
+  else hint.textContent = `請選擇一個時段（本項目約需 ${duration} 分鐘）`;
+  if(anySlot && !dayFull && !quotaFull && quotaLeft!==null) hint.textContent += `　🎟️ 這天此項目限定名額，還剩 ${quotaLeft} 名。`;
+  if(st.slots.some(x=>x.wait && !x.isPast && !x.isFull)) hint.textContent += '　⏳「可候補」＝已有人登記、正在等待匯款，對方沒有如期匯款就會依順序通知你。';
+}
+/* 算出某一天每個起始時段的狀態（時段列表、月曆的「額滿」共用）。
+   data 是後端給的空位資料；wait＝這個時段目前有幾位待確認的客戶（大於 0 就是候補） */
+function daySlotState(dateStr, selSvc, data){
+  const busy = (data.busy||[]).slice(), pending = data.pending||[], pendingCharity = data.pendingCharity||[];
   // 手動封鎖的時段，也當作忙碌區間處理（每個封鎖時段視為佔用1小時）
   availability.blockedSlots.forEach(s=>{
     if(String(s).endsWith('*')) return;   // 新格式（只封單一起始時間）在下面逐一時段判斷
@@ -3120,26 +3171,23 @@ async function loadSlotsForDate(){
       busy.push([h*60, h*60+60]);
     }
   });
-
   const now = new Date();
   const isToday = dateStr === toLocalDateStr(now);
   const nowMinutes = now.getHours()*60 + now.getMinutes();
-  const dayFull = dailyTotal >= availability.dailyCapacity;
+  const dayFull = (data.total||0) >= availability.dailyCapacity;
   // 每日限定名額：這天這個項目（或全部項目）名額用完 → 所有時段都顯示額滿
   let quotaFull = false, quotaLeft = null;
-  if(selSvc && svcCounts){
+  if(selSvc && data.svc){
     quotaRulesFor(dateStr, selSvc.id).forEach(q=>{
-      const left = (Number(q.cap)||0) - quotaUsed(q, svcCounts);
+      const left = (Number(q.cap)||0) - quotaUsed(q, data.svc);
       if(left <= 0) quotaFull = true;
       quotaLeft = (quotaLeft===null) ? left : Math.min(quotaLeft, left);
     });
   }
-
   const duration = getTotalDurationMinutes();
   const interval = availability.slotInterval || 30;
   const openStart = availability.startHour*60;
   const openEnd = availability.endHour*60;
-
   // 善的力量若有設定「固定預約時段」，就不開放整排時段給客戶挑，只會顯示這一個固定時間
   const fixedStart = (selSvc && selSvc.isCharity && selSvc.charityFixedStart)
     ? (Number(selSvc.charityFixedStart.slice(0,2))*60 + Number(selSvc.charityFixedStart.slice(3,5)))
@@ -3153,50 +3201,39 @@ async function loadSlotsForDate(){
   } else {
     for(let t=openStart; t+duration<=openEnd; t+=interval) slotStarts.push(t);
   }
-
   // 如果現在選的不是善的力量本身，而這一天剛好是善的力量開放的星期，
   // 就把善的力量固定時段（含緩衝）整段當成保留區，不管當天有沒有人真的登記善的力量都算額滿
   const charityReserved = (!(selSvc && selSvc.isCharity)) ? getCharityReservedWindowForDate(dateStr) : null;
-
-  let html = '';
-  let anySlot = false;
-  for(const t of slotStarts){
-    anySlot = true;
+  const isFree = !!(selSvc && (selSvc.isCharity || selSvc.isCampaign));
+  const slots = slotStarts.map(t=>{
     const hh = String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');
-    const isPast = isToday && t<=nowMinutes;
-    const overlapsConfirmed = busy.some(b=> t < b[1] && (t+duration) > b[0]);
-    const overlapsPending = pending.some(b=> t < b[1] && (t+duration) > b[0]);
-    const overlapsPendingCharity = pendingCharity.some(b=> t < b[1] && (t+duration) > b[0]);
-    const overlapsCharityReserved = charityReserved ? (t < charityReserved.end && (t+duration) > charityReserved.start) : false;
-    // 善的力量是免費名額，不開放「候補」：只要已經有人登記（哪怕對方還沒付款），這個時段對「所有項目」
-    // 都要直接視為額滿——不是只有現在選善的力量的人才看得到額滿，因為老師只有一位，不可能同時段服務兩個人
-    // 另外善的力量固定時段整段都保留給它，不管當天有沒有人真的預約善的力量，其他方案一律視為額滿
+    const hit = b=> t < b[1] && (t+duration) > b[0];
     const blockedExact = availability.blockedSlots.includes(dateStr+'|'+hh+'*');   // 後台在日曆畫面點選封鎖的時段（只封這個起始時間）
-    const isFull = dayFull || quotaFull || overlapsConfirmed || overlapsPendingCharity || overlapsCharityReserved || blockedExact;
-    // 有人登記但還沒付款的時段，前台照樣顯示「可預約」（不再顯示「可候補」，避免新客人以為約不到）：
-    // 誰先匯款就先確認，另一位會被系統自動婉拒；沒付款的人超過付款期限也會被自動取消
-    const isPendingSlot = false;
-    let cls = 'slot-btn';
-    if(isPast) cls += ' past';
-    else if(isFull) cls += ' full';
-    else if(isPendingSlot) cls += ' pending-slot';
-    else if(selSvc && selSvc.isCharity) cls += ' charity-slot';
-    html += `<button type="button" class="${cls}" ${(isPast||isFull)?'disabled':''} onclick="selectSlot('${hh}', ${isPendingSlot})" id="slotBtn_${t}">${hh}${(!isPast&&isFull)?'<br><span style="font-size:13px;">額滿</span>':''}${isPendingSlot?'<br><span style="font-size:13px;">可候補</span>':''}${(selSvc&&selSvc.isCharity&&!isFull&&!isPendingSlot)?'<br><span style="font-size:13px;">💛善的力量</span>':''}</button>`;
-  }
-  grid.innerHTML = html;
-  if(!anySlot) hint.textContent = '這個服務時長超過開放時段，請聯繫我另外安排。';
-  else if(dayFull) hint.textContent = '這天預約已滿，請選擇其他日期。';
-  else if(quotaFull) hint.textContent = `這天「${selSvc.name.split('/')[0].trim()}」的名額已額滿，請選擇其他日期。`;
-  else if(fixedStart!==null) hint.textContent = `善的力量固定於 ${selSvc.charityFixedStart} 開始（約需 ${duration} 分鐘），若已顯示額滿請選擇其他日期。`;
-  else if(selSvc && selSvc.isCharity) hint.textContent = `請選擇一個時段（本項目約需 ${duration} 分鐘）`;
-  else hint.textContent = `請選擇一個時段（本項目約需 ${duration} 分鐘）`;
-  if(anySlot && !dayFull && !quotaFull && quotaLeft!==null) hint.textContent += `　🎟️ 這天此項目限定名額，還剩 ${quotaLeft} 名。`;
+    const queue = waitlistOn ? pending.filter(hit).length : 0;
+    // 免費名額（善的力量、免費活動）不能候補：有人登記就是額滿；別人登記了免費名額，對所有項目也都是額滿
+    const isFull = dayFull || quotaFull || busy.some(hit) || pendingCharity.some(hit) || blockedExact || (isFree && queue>0)
+      || (charityReserved ? (t < charityReserved.end && (t+duration) > charityReserved.start) : false);
+    return { t, hh, isPast: isToday && t<=nowMinutes, isFull, wait: queue };
+  });
+  return { slots, duration, dayFull, quotaFull, quotaLeft, fixedStart };
 }
-function selectSlot(hh, isPendingSlot){
-  if(isPendingSlot){
-    const proceed = confirm('這個時段已經有其他客戶搶先登記，但對方尚未完成匯款確認。\n\n你可以選擇「候補」這個時段——如果對方最後沒有完成付款，這個時段就會優先保留給你；如果不想候補，可以改選其他時段。\n\n要候補這個時段嗎？');
-    if(!proceed) return;
+/* 候補說明：點「可候補」的時段、確認內容、預約完成頁都用這一段 */
+function payLimitText(){ const n = Number(availability.payDeadlineMin ?? 10); return n>0 ? `請在收到後 ${n} 分鐘內完成匯款` : '請依通知完成匯款'; }
+function waitNoticeText(wait){
+  return `這個時段已經有人登記，正在等待匯款。\n\n` +
+    `目前等待候補：${wait-1} 位\n你會是候補第 ${wait} 位\n\n` +
+    `如果前面的客戶沒有如期匯款，系統會依照順序，用官方 LINE 優先通知你，並附上金額和匯款資訊，${payLimitText()}。\n\n` +
+    `輪到你之前，請先不用匯款。\n晚上 10 點到早上 9 點輪到的，會在早上 9 點通知。`;
+}
+let selectedSlotWait = 0;
+async function selectSlot(hh, wait){
+  wait = Number(wait)||0;
+  if(wait>0){
+    const seq = slotRequestSeq;
+    const proceed = await showStyledConfirm('⏳ 這個時段可以候補', waitNoticeText(wait), '我要候補', '選其他時段');
+    if(!proceed || seq !== slotRequestSeq) return; // 看說明的期間時段重新整理過，請客戶重新點
   }
+  selectedSlotWait = wait;
   selectedSlotHour = hh;
   document.querySelectorAll('.slot-btn').forEach(b=>b.classList.remove('selected'));
   const t = Number(hh.slice(0,2))*60 + Number(hh.slice(3,5));
@@ -3352,6 +3389,7 @@ function showBookingReview(b){
       ${b.other?`<div><b>其他備註：</b>${esc(b.other)}</div>`:''}
       ${b.referrer?`<div><b>介紹人：</b>${esc(b.referrer)}</div>`:''}
     </div>
+    ${(waitlistOn && selectedSlotWait>0 && !b.campaignId)?`<div style="background:#EAF3EA; border:1.5px solid #C9DFC9; border-radius:12px; padding:12px 14px; margin:10px 0; font-size:16px; line-height:1.8; color:#55694F;">⏳ <b>這個時段是候補（第 ${selectedSlotWait} 位）</b><br>輪到你時會用官方 LINE 通知，輪到之前請先不用匯款。</div>`:''}
     <div id="couponOfferBox"></div>
     ${policyText?`<p style="padding:0; color:var(--soft-pink); font-size:16px; margin-top:12px; line-height:1.8; white-space:pre-line;">${esc(policyText)}</p>`:''}
     <p style="padding:0; color:#999; font-size:16px; margin-top:8px;">請確認以上內容無誤。送出後將無法自行修改，如果之後想更改預約內容，請直接透過LINE聯繫我調整。</p>
@@ -3443,12 +3481,12 @@ function backToEditForm(){
   document.getElementById('bookingReviewBox').style.display='none';
   document.getElementById('bookingFormBox').style.display='block';
 }
-async function confirmAndSubmit(confirmPlanChange, confirmSecondBooking){
+async function confirmAndSubmit(confirmPlanChange, confirmSecondBooking, confirmWaitSwitch){
   if(!pendingBooking) return;
   const btn = document.querySelector('#bookingReviewBox .btn:not(.btn-outline)');
   if(btn){ btn.disabled = true; btn.textContent = '送出中…'; }
   const rec = { id:uid(), code:generateBookingCode(!!pendingBooking.campaignId), status:'待確認', createdAt:Date.now(), ...pendingBooking };
-  const payload = { ...rec, ...(confirmPlanChange?{confirmPlanChange:true}:{}), ...(confirmSecondBooking?{confirmSecondBooking:true}:{}) };
+  const payload = { ...rec, ...(confirmPlanChange?{confirmPlanChange:true}:{}), ...(confirmSecondBooking?{confirmSecondBooking:true}:{}), ...(confirmWaitSwitch?{confirmWaitSwitch:true}:{}) };
   delete rec.promoCode; delete rec.lineUid;   // 優惠碼與LINE編號只送給後端驗證，不存在這支手機的本機紀錄裡
   const result = await notifyWebhook(payload);
   if(result && result.ok===false){
@@ -3472,6 +3510,8 @@ async function confirmAndSubmit(confirmPlanChange, confirmSecondBooking){
       try{ delete availCache[(pendingBooking.datetime||'').slice(0,10)]; }catch(e){}
     } else if(result.error==='charity_reserved_slot'){
       alert('很抱歉，這個時段已保留給善的力量名額，無法預約，請回上一步重新選擇時段。');
+    } else if(result.error==='wait_switch_confirm'){
+      if(confirm(`你目前正在候補 ${result.existingDatetimeText} 的時段。\n\n要改約現在選的這個時段嗎？按「確定」後，原本的候補會自動取消。`)) await confirmAndSubmit(confirmPlanChange, confirmSecondBooking, true);
     } else if(result.error==='has_unpaid_pending_booking'){
       alert(`你還有一場 ${result.existingDatetimeText} 的預約尚未完成付款確認，請先完成預約確認唷`);
     } else {
@@ -3486,7 +3526,7 @@ async function confirmAndSubmit(confirmPlanChange, confirmSecondBooking){
     if(btn){ btn.disabled=false; btn.textContent='確認無誤，送出'; }
     const proceed = confirm(`你先前已經預約過這個時段了（原方案：${result.oldServiceName}）。\n\n這次選的是「${result.newServiceName}」，要把這個時段改成這次的方案嗎？原本的方案將會被取消。`);
     if(proceed){
-      await confirmAndSubmit(true);
+      await confirmAndSubmit(true, confirmSecondBooking, confirmWaitSwitch);
     } else {
       rec.code = result.code;
       records.push(rec); saveRecords(records);
@@ -3502,7 +3542,7 @@ async function confirmAndSubmit(confirmPlanChange, confirmSecondBooking){
     if(btn){ btn.disabled=false; btn.textContent='確認無誤，送出'; }
     const proceed = confirm(`你還有一場 ${result.existingDatetimeText} 的預約尚未開始，是否繼續預約第二場?`);
     if(proceed){
-      await confirmAndSubmit(false, true);
+      await confirmAndSubmit(confirmPlanChange, true, confirmWaitSwitch);
     }
     return;
   }
@@ -3522,6 +3562,7 @@ async function confirmAndSubmit(confirmPlanChange, confirmSecondBooking){
   const alreadyLinked = !!(result && result.alreadyLinked);
   records.push(rec); saveRecords(records);
   document.getElementById('bookingReviewBox').style.display='none';
+  rec._wait = Number(result && result.waitAhead)||0; rec._codeMin = Number(result && result.codeMin)||0;
   showConfirm(rec, isDuplicate, isPlanChanged, alreadyLinked);
   pendingBooking = null;
 }
@@ -3561,15 +3602,24 @@ function showConfirm(rec, isDuplicate, isPlanChanged, alreadyLinked){
   } else {
     titleText = '✓ 已收到預約申請';
     introText = '請先加官方LINE好友並傳送下方預約代碼，我會回覆匯款資訊；完成匯款後，這個時段才會正式保留給你。<br>若同一時段有多人登記，將以完成匯款的先後順序為準 🌙<br>【註:❤️善的力量則不需匯款，請加官方LINE好友並傳送下方預約代碼。】';
+    if(waitlistOn){
+      const lim = rec._codeMin>0 ? `請在 <b>${rec._codeMin} 分鐘內</b>` : '請';
+      introText = rec._wait>0
+        ? `${lim}加官方LINE好友並傳送下方代碼，候補才會成立，輪到你時系統也才通知得到你 🌙`
+        : `${lim}加官方LINE好友並傳送下方預約代碼，系統會回覆金額和匯款資訊，${payLimitText()}，這個時段才會正式保留給你；逾時會釋出給候補的客戶 🌙<br>【註:❤️善的力量則不需匯款，請加官方LINE好友並傳送下方預約代碼。】`;
+      if(rec._wait>0) titleText = '⏳ 已收到候補登記';
+    }
     if(rec.campaignId){
       titleText = '⚠️ 還差最後一步，預約才會成立';
       introText = '🎁 你的免費名額<b>還沒有預約成功</b>，不需要匯款，但需要完成下面兩步：<br>① 加入官方 LINE 好友<br>② 把下方「預約代碼」傳給官方 LINE<br>系統核對後，才會幫你確認預約並傳給你注意事項。<b>沒有傳送代碼，就不會預約成功。</b>' + (()=>{ const cs = services.find(x=>x.id===rec.campaignId); const m = (cs && cs.campaignAutoCancelMin!==undefined && cs.campaignAutoCancelMin!==null && cs.campaignAutoCancelMin!=='') ? Number(cs.campaignAutoCancelMin) : 10; return m>0 ? '<br>⏰ 請在 <b>'+m+' 分鐘內</b>把預約代碼傳到官方 LINE，超過時間就視同取消，名額會釋出，這組優惠碼也會失效。' : ''; })();
     }
   }
   const ocWelcome = rec.oldClient ? `<div style="background:#FFF8E8; border:1.5px solid var(--gold-border); border-radius:12px; padding:12px 14px; margin:10px 0; font-size:16.5px; line-height:1.8; color:var(--brown);">🏷️ <b>${esc(rec._ocName||rec.name||'')} 歡迎回來！</b>預約系統全面升級，老客戶回歸享專屬 9 折優惠，下方費用已幫你算好 💛</div>` : '';
+  const waiting = rec._wait>0 && !rec.campaignId;
+  const waitBox = waiting ? `<div style="background:#EAF3EA; border:1.5px solid #C9DFC9; border-radius:12px; padding:14px 16px; margin:12px 0; text-align:left; font-size:16.5px; line-height:1.85; color:#55694F;"><b style="font-size:19px;">⏳ 你是候補第 ${rec._wait} 位</b><br>• 前面的客戶沒有如期匯款，系統會依順序用官方 LINE 優先通知你。<br>• 通知會附上金額和匯款資訊，${payLimitText()}。<br>• <b>輪到你之前，請先不用匯款。</b><br>• 晚上 10 點到早上 9 點輪到的，會在早上 9 點通知。<br>• 前面的客戶如果完成付款，也會用 LINE 告訴你。</div>` : '';
   box.innerHTML = `
     <h2 style="padding:0; margin-bottom:6px;">${titleText}</h2>${ocWelcome}
-    <p style="padding:0; color:var(--soft-pink); font-size:17px; line-height:1.8;">${introText}</p>
+    <p style="padding:0; color:var(--soft-pink); font-size:17px; line-height:1.8;">${introText}</p>${waitBox}
     <div class="confirm-summary">
       <div><b>姓名：</b>${esc(rec.name)}</div>
       <div><b>項目：</b>${esc(rec.serviceName)}${rec.addonNames.length?'＋'+rec.addonNames.map(esc).join('、'):''}</div>
@@ -3579,21 +3629,24 @@ function showConfirm(rec, isDuplicate, isPlanChanged, alreadyLinked){
     <div style="background:#FFF8E8; border:1.5px dashed var(--gold-border); border-radius:12px; padding:16px; margin:16px 0; text-align:center;">
       <div style="font-size:16px; color:var(--soft-pink); margin-bottom:6px;">你的預約代碼</div>
       <div style="font-size:28px; font-weight:900; letter-spacing:4px; color:var(--gold-text);">${esc(rec.code)}</div>
-      <div style="font-size:16px; color:#A67C2E; margin-top:8px; line-height:1.7;">${(rec.campaignId && !alreadyLinked)?'加官方LINE好友後，請把這組代碼傳過去，<b>傳了才算預約成功</b>。':'加官方LINE好友後，請把這組代碼傳過去，我會立刻協助你完成預約！'}</div>
+      <div style="font-size:16px; color:#A67C2E; margin-top:8px; line-height:1.7;">${(rec.campaignId && !alreadyLinked)?'加官方LINE好友後，請把這組代碼傳過去，<b>傳了才算預約成功</b>。':waiting?'加官方LINE好友後，請把這組代碼傳過去，<b>才收得到候補通知</b>。':'加官方LINE好友後，請把這組代碼傳過去，我會立刻協助你完成預約！'}</div>
       <button class="btn btn-outline" style="margin:10px 0 0; width:auto; padding:8px 18px; font-size:16.5px;" onclick="copyBookingCode('${esc(rec.code)}')">📋 複製代碼</button>
     </div>
-    <a class="btn" href="${esc(lineLink)}" target="_blank" rel="noopener" style="margin:0; width:100%;">${rec.campaignId?'💬 加入官方 LINE，傳送代碼完成預約 →':'💬 加入官方 LINE，完成付款與預約 →'}</a>
-    ${(rec.campaignId && !alreadyLinked)?'':`<button class="btn btn-outline" style="margin:10px 0 0; width:100%;" onclick="downloadIcs('${rec.id}')">📅 下載行事曆提醒</button>`}
+    <a class="btn" href="${esc(lineLink)}" target="_blank" rel="noopener" style="margin:0; width:100%;">${rec.campaignId?'💬 加入官方 LINE，傳送代碼完成預約 →':waiting?'💬 加入官方 LINE，傳送代碼完成候補 →':'💬 加入官方 LINE，完成付款與預約 →'}</a>
+    ${((rec.campaignId && !alreadyLinked) || waiting)?'':`<button class="btn btn-outline" style="margin:10px 0 0; width:100%;" onclick="downloadIcs('${rec.id}')">📅 下載行事曆提醒</button>`}
     <button class="btn btn-quiet" style="margin:14px auto 0;" onclick="backToHome()">← 返回首頁</button>
   `;
   // 已經加過LINE好友、核對過代碼的情況（例如換方案已確認），就不用再跳出「加LINE」提醒彈窗
   if(!alreadyLinked){
-    showLineReminderModal(rec.code);
+    showLineReminderModal(rec.code, waiting);
   }
 }
 /* 預約完成後，跳出比頁面內按鈕更顯眼的「加LINE好友」提醒彈窗，
    因為發現很多客戶送出預約後忘記加官方LINE、也忘記回傳代碼 */
-function showLineReminderModal(code){
+function showLineReminderModal(code, waiting){
+  document.getElementById('lineReminderText').textContent = waiting
+    ? '候補還沒完成唷，一定要加官方LINE好友並傳送你的預約代碼，輪到你時系統才通知得到你 🙏'
+    : '預約還沒完成唷，一定要加官方LINE好友並傳送你的預約代碼，這筆預約才會正式成立，我才會收到通知幫你安排 🙏';
   const overlay = document.getElementById('lineReminderModalOverlay');
   document.getElementById('lineReminderCode').textContent = code;
   document.getElementById('lineReminderBtn').href = lineLink;
@@ -4079,6 +4132,7 @@ function renderList(){
       ${(!r.lineUserId && !r.paySent && (r.status==='待確認'||r.status==='已確認') && r.code)?`<div class="rec-note" style="background:#FFF4E5;color:#9A5B00;">⚠️ 尚未綁定 LINE：客戶還沒把預約代碼 <b>${esc(r.code)}</b> 傳到官方 LINE（或系統沒讀到），所以不會收到自動提醒。可以請他再傳一次代碼，或按下面的「手動綁定 LINE」。</div>`:''}
       ${(!r.lineUserId && (r.status==='待確認'||r.status==='已確認') && r.code)?`<div style="margin:4px 0 8px;"><button onclick="openBindLine('${r.id}')" style="font-family:inherit; cursor:pointer; border:1.5px solid #E8B96A; background:#FFF4E5; color:#9A5B00; font-size:14px; font-weight:700; padding:6px 14px; border-radius:999px;">🔗 手動綁定 LINE（不用客戶再傳代碼）</button></div>`:''}
       ${r.campaignId?`<div class="rec-note" style="background:#FFF3D6;color:#A67C2E;">🎁 免費活動名額${r.status==='待確認'&&!r.lineUserId?'（客戶傳代碼到官方LINE後，系統會自動確認並回覆成功訊息）':''}</div>`:''}
+      ${isWaitRow(r)?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">⏳ 候補第 ${Number(r.waitAhead)} 位：前面的客戶沒有如期匯款，系統會自動通知他並附上匯款資訊，你不用另外傳金額。</div>`:''}
       ${r.vip?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">⭐ 已套用特殊折扣 ${esc(r.vip)}</div>`:''}
       ${r.oldClient?`<div class="rec-note" style="background:#EEF7E8;color:#4C7A2E;">🏷️ 已套用老客戶 999 回訪 9 折</div>`:''}
       ${r.proxyBooker?`<div class="rec-note">👥 代訂人：${esc(r.proxyBooker)}${r.campaignId?'（免費名額不發 95 折券）':(r.status==='已完成'?'（已完成，95折券已處理）':'（按「結案」後，系統會發 95 折券給代訂人）')}</div>`:''}
@@ -4284,6 +4338,7 @@ async function confirmBookingRemote(rec, force){
 function quickStatus(id,status){
   const r=records.find(x=>x.id===id); if(!r)return;
   if(status==='已確認'){
+    if(isWaitRow(r) && !confirm('⏳ '+(r.name||'這位客戶')+' 目前是候補第 '+Number(r.waitAhead)+' 位。\n\n現在確認他，前面還沒付款的客戶會被自動婉拒。確定要先確認他嗎？')) return;
     // 付費預約：「確認預約」會直接發「預約成功」給客戶，所以先問有沒有收到匯款，避免跟「傳送應付金額」搞混（免費的不問）
     if(Number(r.price)>0 && !confirm('💰 收到「'+(r.name||'客戶')+'」的匯款 NT$'+Number(r.price).toLocaleString()+' 了嗎？\n\n按「確定」後，客戶會直接收到「預約成功」的 LINE 通知。\n\n還沒收到匯款的話，請按「取消」，改按「💬 傳送應付金額給客戶」（沒有這顆按鈕就用「📋 複製核對訊息」）。')) return;
     confirmBookingRemote(r).then(res=>{
@@ -5989,12 +6044,13 @@ function buildVerifyMsg(r){
   else if(r.oldClient) lines.push(`🏷️ ${r.name||''} 歡迎回來！預約系統全面升級，老客戶回歸享專屬 9 折優惠，已幫你算好了 💛`);
   lines.push(`💰 應付金額：NT$${Number(r.price||0)}`);
   if((paymentInfo||'').trim()){ lines.push('', paymentInfo.trim()); }
-  lines.push('', '完成匯款後請直接回覆這裡告知，若同一時段有多人登記，將以完成匯款的先後順序為準。', '', `🔑 代碼：${r.code||''}`);
+  lines.push('', '完成匯款後請直接回覆這裡，附上匯款帳號「後5碼」或匯款截圖。', '', `🔑 代碼：${r.code||''}`);
   return lines.join('\n');
 }
 /* 確認好價格（有特殊折扣的話先改好）後，把「應付金額＋匯款資訊」直接傳到客戶的官方LINE */
 async function sendPaymentInfoToCustomer(id){
   const r=records.find(x=>x.id===id); if(!r) return;
+  if(isWaitRow(r) && !confirm('⏳ '+(r.name||'這位客戶')+' 目前是候補第 '+Number(r.waitAhead)+' 位，前面還有人在等付款。\n\n現在傳金額給他，就等於讓他插隊。確定要傳嗎？')) return;
   if(!webhookUrl){ toast('尚未設定雲端網址'); return; }
   if(!confirm('要把「應付金額 NT$'+Number(r.price||0).toLocaleString()+'」和匯款資訊，直接傳到 '+(r.name||'客戶')+' 的官方 LINE 嗎？\n\n如果這位客戶有特殊折扣，請先到「編輯」改好價格再傳。')) return;
   try{
@@ -6254,6 +6310,7 @@ function renderAvailabilitySettings(){
   document.getElementById('availInterval').value = availability.slotInterval || 30;
   document.getElementById('availBuffer').value = availability.bufferMinutes ?? 15;
   document.getElementById('availPayDeadline').value = availability.payDeadlineMin ?? 10;
+  document.getElementById('availCodeDeadline').value = availability.codeDeadlineMin ?? 60;
   document.getElementById('availCapacity').value = availability.dailyCapacity;
 
   /* 排序：今天以後的，離今天最近的排最上面；已經過去的（本月內）排在下面，越近越前 */
@@ -6283,7 +6340,7 @@ function saveAvailabilityBasic(){
   const buffer = Number(document.getElementById('availBuffer').value);
   const cap = Number(document.getElementById('availCapacity').value);
   if(end<=start){ toast('結束時間要比開始時間晚'); return; }
-  availability.startHour = start; availability.endHour = end; availability.slotInterval = interval||30; availability.bufferMinutes = buffer>=0?buffer:15; { const pd = Number(document.getElementById('availPayDeadline').value); availability.payDeadlineMin = (document.getElementById('availPayDeadline').value!=='' && pd>=0) ? Math.round(pd) : 10; } availability.dailyCapacity = cap||1;
+  availability.startHour = start; availability.endHour = end; availability.slotInterval = interval||30; availability.bufferMinutes = buffer>=0?buffer:15; { const pd = Number(document.getElementById('availPayDeadline').value); availability.payDeadlineMin = (document.getElementById('availPayDeadline').value!=='' && pd>=0) ? Math.round(pd) : 10; } { const cv = document.getElementById('availCodeDeadline').value; availability.codeDeadlineMin = (cv!=='' && Number(cv)>=0) ? Math.round(Number(cv)) : 60; } availability.dailyCapacity = cap||1;
   saveAvailabilityLocal(availability); pushRemoteSettings(); renderAvailabilitySettings();
   toast('開放時段設定已儲存');
 }
