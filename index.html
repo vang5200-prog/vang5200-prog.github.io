@@ -1547,6 +1547,59 @@ function saveReportCardSettings(){
    導到錯的網址導致收到404），這種情況通常「等一下、重試一次」就會自己通了。
    這裡加上自動重試：呼叫雲端網址失敗（或收到的不是正常JSON資料）時，不會馬上顯示失敗，
    而是先稍等一下自動重試最多2次，這樣遇到這種暫時性小狀況時，你不用自己手動再按一次就能過。 */
+/* ---------- 後台讀取雲端（手機網路常會「卡住不回應」，不能一直乾等） ----------
+   只用在「讀取」：8 秒沒回應就另外再發一次，誰先回來就用誰；失敗馬上重試，最多 3 次、總共最多 45 秒。 */
+function cloudRead(payload){
+  return new Promise((resolve, reject)=>{
+    const MAX = 3, HEDGE = [8000, 12000], ctrls = [];
+    let started = 0, running = 0, done = false, timer, lastErr;
+    const total = setTimeout(()=>finish(reject, new Error('timeout')), 45000);
+    function finish(fn, v){
+      if(done) return;
+      done = true; clearTimeout(timer); clearTimeout(total);
+      ctrls.forEach(c=>{ try{ c.abort(); }catch(e){} });
+      fn(v);
+    }
+    function launch(){
+      if(done || started>=MAX) return;
+      const i = started++; running++;
+      const ctrl = new AbortController(); ctrls.push(ctrl);
+      clearTimeout(timer);
+      if(started<MAX) timer = setTimeout(launch, HEDGE[i]);
+      fetch(webhookUrl, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(payload), signal: ctrl.signal })
+        .then(r=>r.text()).then(t=>JSON.parse(t)).then(d=>{
+          // 雲端偶爾會忙到回傳錯誤：當作失敗重試；密碼不對則直接回報，不用重試
+          if(payload.type!=='auth' && !(d && (d.ok || d.error==='unauthorized'))) throw new Error((d && d.error) || 'bad_response');
+          finish(resolve, d);
+        }).catch(err=>{
+          running--;
+          if(done) return;
+          lastErr = err;
+          if(started<MAX){ clearTimeout(timer); timer = setTimeout(launch, 600); }
+          else if(!running) finish(reject, lastErr);
+        });
+    }
+    launch();
+  });
+}
+/* 記住「正在寫入雲端」的動作（確認預約、改狀態…）：同步時如果剛好有寫入，抓回來的可能是改之前的舊名單，
+   要等寫完再重抓，不然剛改好的狀態會被舊資料蓋回去。 */
+let cloudWriteSeq = 0, cloudWriting = 0;
+const RECORD_WRITES = ['updateStatus','confirmBooking','rejectBooking','deleteRecord','updateRecord','addManualBooking','setWpDone','markPaySent','sendPaymentInfo','bindLine','campaignAssign'];
+(function(){
+  const origFetch = window.fetch.bind(window);
+  window.fetch = function(url, opt){
+    const p = origFetch(url, opt);
+    let type = '';
+    try{ if(opt && opt.method==='POST' && typeof opt.body==='string' && url===webhookUrl) type = JSON.parse(opt.body).type || ''; }catch(e){}
+    if(RECORD_WRITES.includes(type)){
+      cloudWriteSeq++; cloudWriting++;
+      const end = ()=>{ cloudWriting--; cloudWriteSeq++; };
+      p.then(end, end);
+    }
+    return p;
+  };
+})();
 async function fetchWebhookJson(url, options, retries){
   retries = (typeof retries === 'number') ? retries : 2;
   let lastErr;
@@ -1625,7 +1678,18 @@ async function adminLoginWith(pw, auto){
   errEl.style.display='none';
   if(!webhookUrl){ errEl.textContent='尚未設定雲端網址，無法驗證密碼'; errEl.style.display='block'; return false; }
   try{
-    const data = await fetchWebhookJson(webhookUrl, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ type:'auth', password: pw }) });
+    // 驗證密碼的同時就先抓名單（雲端一樣會核對密碼），不用排隊等兩次；哪個先回來就先進去
+    errEl.style.color = '#999'; errEl.textContent = '登入中，請稍等…'; errEl.style.display = 'block';
+    const writeSeq = cloudWriteSeq;
+    const pre = cloudRead({ type:'getRecords', password: pw });
+    const auth = cloudRead({ type:'auth', password: pw });
+    const data = await new Promise((resolve, reject)=>{
+      let failed = 0;
+      const bad = err=>{ if(++failed===2) reject(err); };
+      pre.then(d=>d.ok ? resolve({ok:true}) : resolve({ok:false}), bad);
+      auth.then(resolve, bad);
+    });
+    errEl.style.display = 'none'; errEl.style.color = '';
     if(data && data.ok){
       sessionStorage.setItem('rt_admin_unlocked','1');
       sessionStorage.setItem('rt_admin_pw', pw);
@@ -1640,7 +1704,7 @@ async function adminLoginWith(pw, auto){
       }
       document.body.classList.remove('admin-locked');
       renderDashboard();
-      syncRecordsFromCloud();
+      syncRecordsFromCloud({ pre, writeSeq });
       return true;
     } else {
       if(auto){ clearRemember(); errEl.textContent='記住的密碼已經失效（可能密碼改過了），請重新輸入'; }
@@ -1649,6 +1713,7 @@ async function adminLoginWith(pw, auto){
       return false;
     }
   }catch(err){
+    errEl.style.color='';
     errEl.textContent='連線失敗，請確認網路後再試一次';
     errEl.style.display='block';
     return false;
@@ -2117,7 +2182,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-19-183';
+const SITE_VERSION = 'v2026-12-19-184';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4107,22 +4172,28 @@ function showSyncInfo(state, msg){
   document.querySelectorAll('.sync-info').forEach(el=>{ el.textContent = text; el.style.color = color; });
 }
 let recordsSyncSeq = 0;
-async function syncRecordsFromCloud(){
+let syncStartedAt = 0, syncState = '';   // syncState：'loading'／'ok'／'fail'
+/* opt.pre：登入時已經先送出的名單請求；opt.quiet：自動更新，成功時不跳提示 */
+async function syncRecordsFromCloud(opt){
+  opt = opt || {};
   const mySeq = ++recordsSyncSeq;
-  const fail = msg => { if(mySeq===recordsSyncSeq){ showSyncInfo('fail', msg); toast('⚠️ 同步失敗，目前顯示的是舊名單'); } };
+  const fail = msg => { if(mySeq===recordsSyncSeq){ syncState = 'fail'; showSyncInfo('fail', msg); if(!opt.quiet) toast('⚠️ 同步失敗，目前顯示的是舊名單'); } };
   if(!webhookUrl){ fail('這台裝置沒有設定雲端網址。'); return; }
+  syncState = 'loading'; syncStartedAt = Date.now();
   showSyncInfo('loading');
-  let timer;
   try{
-    // fetchWebhookJson 失敗會自動再試 2 次；超過 60 秒都沒有回應就當作失敗
-    const data = await Promise.race([
-      fetchWebhookJson(webhookUrl, {
-        method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
-        body: JSON.stringify({ type:'getRecords', password: sessionStorage.getItem('rt_admin_pw')||'' })
-      }),
-      new Promise((_, reject)=>{ timer = setTimeout(()=>reject(new Error('timeout')), 60000); })
-    ]);
-    if(mySeq !== recordsSyncSeq) return;   // 又按了一次同步：以最新那次為準
+    let data, pre = opt.pre, seq = opt.pre ? opt.writeSeq : 0;
+    for(let round=0; round<4; round++){
+      if(!pre){
+        // 剛按的「確認預約」「改狀態」還在存：等它存完（最多 20 秒）再抓，才不會抓到舊的
+        for(let i=0; i<100 && cloudWriting>0; i++) await new Promise(r=>setTimeout(r,200));
+        seq = cloudWriteSeq;
+      }
+      data = await (pre || cloudRead({ type:'getRecords', password: sessionStorage.getItem('rt_admin_pw')||'' }));
+      pre = null;
+      if(mySeq !== recordsSyncSeq) return;   // 又按了一次同步：以最新那次為準
+      if(cloudWriteSeq === seq) break;       // 抓的期間沒有改過資料，可以用
+    }
     if(data && data.ok && data.records){
       // 依服務名稱比對回 serviceId，讓清單頁的項目篩選功能可以正常運作
       data.records.forEach(r=>{
@@ -4136,8 +4207,9 @@ async function syncRecordsFromCloud(){
       catch(e){ console.warn('名單存不進這台裝置（空間不足）', e); }
       renderDashboard();
       if(document.getElementById('tab-list').classList.contains('active')) renderList();
+      syncState = 'ok';
       showSyncInfo('ok');
-      toast('預約清單已同步最新資料');
+      if(!opt.quiet) toast('預約清單已同步最新資料');
     } else if(data && data.error==='unauthorized'){
       fail('登入狀態失效，請把這個分頁關掉，重新打開後台再登入一次。');
     } else {
@@ -4147,9 +4219,22 @@ async function syncRecordsFromCloud(){
     console.warn('同步預約清單失敗', err);
     fail(navigator.onLine===false ? '目前沒有網路，請連上網路後再按一次「同步」。'
       : '連不到雲端（已自動重試），請換個網路，或過幾分鐘再按一次「同步」。');
-  }finally{ clearTimeout(timer); }
-  syncReportsFromCloud();
+  }
+  if(mySeq === recordsSyncSeq) syncReportsFromCloud();
 }
+/* 手機切回後台、或網路恢復時自動更新，不用自己按同步：
+   上次成功超過 1 分鐘、上次失敗、或同步卡住超過 8 秒才會重抓；正在編輯或打字時不打擾 */
+function autoSyncOnReturn(){
+  if(!isAdmin || document.hidden || document.body.classList.contains('admin-locked')) return;
+  const el = document.activeElement;
+  if(document.querySelector('.modal-overlay.open, #rejMailBox') || (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+  const now = Date.now();
+  const need = syncState==='loading' ? now - syncStartedAt > 8000 : (syncState==='fail' || now - (window._lastSyncAt||0) > 60000);
+  if(need) syncRecordsFromCloud({ quiet:true });
+}
+document.addEventListener('visibilitychange', autoSyncOnReturn);
+window.addEventListener('pageshow', e=>{ if(e.persisted) autoSyncOnReturn(); });
+window.addEventListener('online', autoSyncOnReturn);
 /* 狀態沒有確定存到雲端時要講出來，不然畫面看起來改好了，下次同步又變回原本的狀態。
    這裡不自動重送：取消、結案會發 LINE 或優惠券，重送可能會讓客戶收到兩次。 */
 function warnStatusNotSaved(status, reason){
@@ -4443,11 +4528,7 @@ const REPORT_CHAKRA_OPTIONS = ['海底輪','臍輪','太陽神經叢輪','心輪
 async function syncReportsFromCloud(){
   if(!webhookUrl) return;
   try{
-    const res = await fetch(webhookUrl, {
-      method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
-      body: JSON.stringify({ type:'listReports', password: sessionStorage.getItem('rt_admin_pw')||'' })
-    });
-    const data = await res.json();
+    const data = await cloudRead({ type:'listReports', password: sessionStorage.getItem('rt_admin_pw')||'' });
     if(data && data.ok && data.reports){
       reports = data.reports;
       try{ renderDashboard(); }catch(e){}
