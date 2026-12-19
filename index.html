@@ -918,6 +918,7 @@ function getLinkParam(name){
     <button data-tab="dashboard" class="active">儀表板</button>
     <button data-tab="list">預約清單</button>
     <button data-tab="wallpaper">桌布資料</button>
+    <button data-tab="leads">潛在學員</button>
     <button data-tab="settings">設定</button>
     <!-- 同步按鈕固定放在分頁列「最右邊」：以後新增分頁，請加在這一行的上面 -->
     <button type="button" id="navSyncBtn" class="nav-sync" onclick="syncRecordsFromCloud()">🔄 同步</button>
@@ -949,6 +950,22 @@ function getLinkParam(name){
       </div>
       <div class="sync-info" style="font-size:14px; color:#999; margin:0 0 10px; line-height:1.6;"></div>
       <div id="listContainer"></div>
+    </div>
+
+    <div class="admin-section" id="tab-leads">
+      <div class="panel">
+        <h3>🌱 潛在學員名單（靈氣療癒課程）</h3>
+        <p style="font-size:14.5px; color:#888; margin:0 0 12px; line-height:1.7;">客戶預約時自己勾選，或你在「預約清單」客戶的 Email 旁邊打勾，就會自動收進這裡，一人一筆不重複。</p>
+        <div id="leadList"></div>
+      </div>
+      <div class="panel">
+        <h3>＋ 手動加入</h3>
+        <p style="font-size:14.5px; color:#888; margin:0 0 12px; line-height:1.7;">沒有預約過、但說過想上課的人，可以在這裡加。</p>
+        <div class="field"><label>姓名</label><input id="lead_name" autocomplete="off"></div>
+        <div class="field"><label>Email</label><input id="lead_email" autocomplete="off" placeholder="例如：student@gmail.com"></div>
+        <div class="field"><label>備註（只有你看得到）</label><input id="lead_note" autocomplete="off" placeholder="例如：想上假日班"></div>
+        <button class="btn" style="margin-top:6px;" onclick="addLeadManual()">＋ 加入名單</button>
+      </div>
     </div>
 
     <div class="admin-section" id="tab-wallpaper">
@@ -1596,7 +1613,7 @@ function cloudRead(payload){
 /* 記住「正在寫入雲端」的動作（確認預約、改狀態…）：同步時如果剛好有寫入，抓回來的可能是改之前的舊名單，
    要等寫完再重抓，不然剛改好的狀態會被舊資料蓋回去。 */
 let cloudWriteSeq = 0, cloudWriting = 0;
-const RECORD_WRITES = ['updateStatus','confirmBooking','rejectBooking','deleteRecord','updateRecord','addManualBooking','setWpDone','markPaySent','sendPaymentInfo','bindLine','campaignAssign'];
+const RECORD_WRITES = ['updateStatus','confirmBooking','rejectBooking','deleteRecord','updateRecord','addManualBooking','setWpDone','markPaySent','sendPaymentInfo','bindLine','campaignAssign','saveLead','deleteLead'];
 (function(){
   const origFetch = window.fetch.bind(window);
   window.fetch = function(url, opt){
@@ -2193,7 +2210,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-19-189';
+const SITE_VERSION = 'v2026-12-19-190';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -2312,7 +2329,8 @@ function publicFieldsHTML(){
   `).join('');
   return `
     <div class="field"><label>客戶姓名 <span class="req">*</span></label><input id="pf_name" placeholder="怎麼稱呼你？"></div>
-    <div class="field"><label>Email <span class="req">*</span></label><input id="pf_email" type="email" placeholder="收到通知用"><div style="font-size:13.5px; color:#999; margin-top:4px; line-height:1.6;">老客戶請填之前預約用的 Email，優惠才會自動套用。</div></div>
+    <div class="field"><label>Email <span class="req">*</span></label><input id="pf_email" type="email" placeholder="收到通知用"><div style="font-size:13.5px; color:#999; margin-top:4px; line-height:1.6;">老客戶請填之前預約用的 Email，優惠才會自動套用。</div>
+      <label id="pf_leadWrap" style="display:${leadOn?'flex':'none'}; align-items:flex-start; gap:8px; margin-top:10px; padding:10px 12px; border-radius:12px; background:#F4F8F0; border:1px solid #D5E4C8; cursor:pointer; font-size:15px; line-height:1.6; color:#4C6A3A; font-weight:500;"><input type="checkbox" id="pf_lead" style="width:auto; margin:5px 0 0; flex-shrink:0;"><span>🌱 我對「靈氣療癒課程」有興趣，開課時請優先用 Email 或官方 LINE 通知我（可不勾）</span></label></div>
     <div class="field"><label>預約項目 <span class="req">*</span></label>
       <select id="pf_service" onchange="onServiceChange()">${svcOptions}</select>
     </div>
@@ -2980,6 +2998,11 @@ let slotRequestSeq = 0;
    超過 15 秒的資料會在背景重新確認，有變動才更新畫面，所以不會用到太舊的資料。 */
 const availCache = {};
 let availRangeAt = 0;
+let leadOn = false;   // 後端部署了「潛在學員名單」才會變成 true，預約表單才出現課程勾勾
+function setLeadOn(data){
+  leadOn = !!data.leadOn;
+  const el = document.getElementById('pf_leadWrap'); if(el) el.style.display = leadOn ? 'flex' : 'none';
+}
 let waitlistOn = false; // 後端（Code.gs）部署了候補功能才會變成 true，沒部署前維持原本的做法
 function availKey(d){ return toLocalDateStr(d); }
 async function prefetchAvailability(){
@@ -2991,7 +3014,7 @@ async function prefetchAvailability(){
     const data = await res.json();
     if(!data || !data.ok || !data.days) return;
     const t = Date.now();
-    availRangeAt = t; waitlistOn = !!data.wl;
+    availRangeAt = t; waitlistOn = !!data.wl; setLeadOn(data);
     for(let i=0;i<=60;i++){
       const d = new Date(from.getTime() + i*86400000);
       const k = availKey(d);
@@ -3007,7 +3030,7 @@ async function refreshAvailabilityInBackground(dateStr, seq){
     const sep = webhookUrl.includes('?') ? '&' : '?';
     const res = await fetch(webhookUrl + sep + 'action=availability&date=' + dateStr);
     const data = await res.json();
-    waitlistOn = !!data.wl;
+    waitlistOn = !!data.wl; setLeadOn(data);
     const slim = x=>JSON.stringify(x && [x.busy, x.pending, x.pendingCharity, x.total, x.svc]);
     const before = slim(availCache[dateStr] && availCache[dateStr].data);
     availCache[dateStr] = { t: Date.now(), data };
@@ -3116,7 +3139,7 @@ async function loadSlotsForDate(){
         const sep = webhookUrl.includes('?') ? '&' : '?';
         const res = await fetch(webhookUrl + sep + 'action=availability&date=' + dateStr);
         data = await res.json();
-        waitlistOn = !!data.wl;
+        waitlistOn = !!data.wl; setLeadOn(data);
         availCache[dateStr] = { t: Date.now(), data };
       }
       busy = (data.busy || []).map(x=>x.slice());
@@ -3366,7 +3389,8 @@ async function reviewBooking(){
     method:document.getElementById('pf_method').value,
     question:document.getElementById('pf_question').value.trim(),
     other:document.getElementById('pf_other').value.trim(),
-    referrer:(svc && svc.isCampaign) ? '' : (document.getElementById('pf_referrer')||{value:''}).value.trim()
+    referrer:(svc && svc.isCampaign) ? '' : (document.getElementById('pf_referrer')||{value:''}).value.trim(),
+    courseInterest: leadOn && !!(document.getElementById('pf_lead')||{}).checked
   };
   if(svc && svc.isCampaign){ pendingBooking.other = ('📷 IG帳號：@' + String((document.getElementById('pf_ig')||{}).value||'').trim().replace(/^@+/,'') + '\n' + (pendingBooking.other?pendingBooking.other+'\n':'') + '✅ 已同意免費活動條款（影片商用／諮詢後寫感謝回饋）'); pendingBooking.campaignId = svc.id; pendingBooking.promoCode = promoCode; pendingBooking.lineUid = window.__lineUid || ''; }
   showBookingReview(pendingBooking);
@@ -3683,6 +3707,7 @@ function switchAdminTab(tab){
   document.querySelectorAll('#adminNav button').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
   if(tab==='dashboard') renderDashboard();
   if(tab==='list') renderList();
+  if(tab==='leads') renderLeads();
   if(tab==='settings') renderSettings();
 }
 function switchSettingsSubTab(tab){
@@ -4079,6 +4104,71 @@ function renderDashboard(){
   if(todayList.length) html+=head('📅 今天稍後的預約')+todayList.map(r=>item(r,'')).join('');
   document.getElementById('upcomingList').innerHTML = html || `<p style="font-size:15px; color:#999;">目前沒有需要處理的事 🎉</p>`;
 }
+/* ===== 潛在學員名單（對靈氣療癒課程有興趣）=====
+   名單跟著「同步」一起抓回來；leads 是 null 代表 Code.gs 還沒更新，勾勾先不出現 */
+let leads = null;
+const leadKey = e => String(e||'').trim().toLowerCase();
+const leadOf = email => { const k=leadKey(email); return (k && leads) ? leads.find(x=>x.email===k) : null; };
+function leadCheckHTML(r){
+  if(!leads || !r.email) return '';
+  const on = !!leadOf(r.email);
+  return `<label class="lead-ck" style="display:inline-flex; align-items:center; gap:5px; margin-top:4px; padding:3px 10px; border-radius:999px; cursor:pointer; font-size:13.5px; font-weight:700; border:1.5px solid ${on?'#9CC27E':'#E3DCCB'}; background:${on?'#EEF7E8':'#fff'}; color:${on?'#4C7A2E':'#999'};"><input type="checkbox" ${on?'checked':''} onchange="toggleLead('${r.id}',this.checked)" style="width:auto; margin:0;"> 🌱 有興趣上課</label>`;
+}
+function leadsChanged(){ try{ renderLeads(); renderList(); }catch(e){} }
+async function leadCall(payload, undo, okMsg){
+  leadsChanged();
+  let ok = false;
+  try{ const d = await ocCall(payload); ok = !!(d && d.ok); }catch(e){}
+  if(!ok){ undo(); leadsChanged(); }
+  toast(ok ? okMsg : '沒有存到雲端，已還原，請檢查網路後再試一次');
+  return ok;
+}
+function putLead(o, okMsg){
+  const email = leadKey(o.email);
+  if(leadOf(email)){ leadsChanged(); toast('這位已經在潛在學員名單裡了'); return Promise.resolve(false); }
+  leads.push({ name:o.name||'', email, source:o.source, code:o.code||'', note:o.note||'', addedAt:Date.now() });
+  return leadCall({type:'saveLead', ...o, email}, ()=>{ leads = leads.filter(x=>x.email!==email); }, okMsg);
+}
+function dropLead(email){
+  const old = leadOf(email); if(!old) return;
+  if(!confirm('確定要把「'+(old.name||old.email)+'」從潛在學員名單移除嗎？')){ leadsChanged(); return; }
+  leads = leads.filter(x=>x!==old);
+  leadCall({type:'deleteLead', email:old.email}, ()=>{ if(!leadOf(old.email)) leads.push(old); }, '已從潛在學員名單移除');
+}
+function toggleLead(id, on){
+  const r = records.find(x=>x.id===id); if(!r || !leads) return;
+  if(on) putLead({name:r.name, email:r.email, code:r.code, source:'你在後台勾選'}, '🌱 已加入潛在學員名單'); else dropLead(r.email);
+}
+async function addLeadManual(){
+  const v = k => document.getElementById('lead_'+k).value.trim();
+  if(!leads){ toast('請先按「同步」，名單載入後再加'); return; }
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))){ toast('請輸入正確的 Email'); return; }
+  if(await putLead({name:v('name'), email:v('email'), note:v('note'), source:'你手動加入'}, '🌱 已加入潛在學員名單')) ['name','email','note'].forEach(k=>document.getElementById('lead_'+k).value='');
+}
+function editLeadNote(i){
+  const x = leads[i]; if(!x) return;
+  const n = prompt('備註（例如：想上假日班）：', x.note||''); if(n===null) return;
+  const old = x.note; x.note = n.trim();
+  leadCall({type:'saveLead', email:x.email, note:x.note}, ()=>{ x.note = old; }, '備註已儲存');
+}
+function copyLeadEmails(){ copyTextToClipboard(leads.map(x=>x.email).join(', '), '已複製 '+leads.length+' 個 Email，寄信時請貼在「密件副本」'); }
+function renderLeads(){
+  const box = document.getElementById('leadList'); if(!box) return;
+  if(!leads){ box.innerHTML = '<p style="font-size:15px; color:#999;">名單還沒載入，請按上面的「🔄 同步」。如果同步後還是這樣，代表 Code.gs 還沒更新。</p>'; return; }
+  if(!leads.length){ box.innerHTML = '<p style="font-size:15px; color:#999;">目前還沒有人</p>'; return; }
+  const btn = 'font-family:inherit; cursor:pointer; background:#fff; font-size:14px; font-weight:700; padding:4px 12px; border-radius:999px; border:1.5px solid ';
+  const rows = leads.map((x,i)=>({x,i})).sort((a,b)=>b.x.addedAt-a.x.addedAt).map(({x,i})=>{
+    const line = records.some(r=>r.lineUserId && leadKey(r.email)===x.email);
+    const d = x.addedAt ? new Date(x.addedAt).toLocaleDateString('zh-TW') : '';
+    return `<div class="lead-row" style="border-bottom:1px solid #F0E6D2; padding:10px 0; font-size:15.5px; line-height:1.7;">
+      <div><b>${esc(x.name||'（未填姓名）')}</b>　<span style="font-size:13.5px; color:${line?'#4C7A2E':'#999'};">${line?'✅ 有綁定 LINE':'只有 Email'}</span></div>
+      <div style="word-break:break-all;">${esc(x.email)}</div>
+      <div style="font-size:13.5px; color:#999;">${esc([d, x.source].filter(Boolean).join('・'))}</div>
+      ${x.note?`<div style="font-size:14.5px; color:#5B4B9A;">📝 ${esc(x.note)}</div>`:''}
+      <div style="display:flex; gap:8px; margin-top:6px;"><button style="${btn}#EADFC8; color:var(--brown);" onclick="editLeadNote(${i})">${x.note?'改備註':'寫備註'}</button><button style="${btn}#EBD3CE; color:#B4756A;" onclick="dropLead(leads[${i}].email)">移除</button></div>
+    </div>`; }).join('');
+  box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;"><b style="font-size:17px;">共 ${leads.length} 位</b><button class="btn btn-outline" style="margin:0; width:auto; padding:9px 16px; font-size:15px;" onclick="copyLeadEmails()">📋 複製全部 Email</button></div>${rows}`;
+}
 function toggleWpDone(id){
   const r=records.find(x=>x.id===id); if(!r) return;
   const nv = r.wpDone ? '' : '是';
@@ -4123,7 +4213,7 @@ function renderList(){
   const card = r=>`
     <div class="rec-card${isAwaitPay(r)?' awaitpay':''}" data-code="${esc(String(r.code||'').toUpperCase())}">
       <div class="rec-top">
-        <div><div class="rec-name">${esc(r.name)}</div><div class="rec-meta">${esc(r.email||'未留Email')}</div></div>
+        <div><div class="rec-name">${esc(r.name)}</div><div class="rec-meta">${esc(r.email||'未留Email')}</div>${leadCheckHTML(r)}</div>
         ${statusBadge(r)}
       </div>
       <div class="rec-body">
@@ -4279,6 +4369,8 @@ async function syncRecordsFromCloud(opt){
         r.serviceId = matched ? matched.id : '';
       });
       records = data.records;
+      leads = Array.isArray(data.leads) ? data.leads : null;
+      if(document.getElementById('tab-leads').classList.contains('active')) renderLeads();
       window._lastSyncAt = Date.now();
       // 手機儲存空間滿了會存不進去，但畫面還是要顯示剛抓到的最新名單
       try{ saveRecords(records); localStorage.setItem(K_LAST_SYNC, String(window._lastSyncAt)); }
