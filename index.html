@@ -2186,7 +2186,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-19-187';
+const SITE_VERSION = 'v2026-12-19-188';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4184,12 +4184,15 @@ function renderList(){
     { key:'done', title:'✅ 已完成', color:'#5B6B8A', items:list.filter(r=>r.status==='已完成').sort(desc) },
   ];
   const others = list.filter(r=>!['待確認','已確認','已完成'].includes(r.status)).sort(desc);
+  // 還沒協助改約的排上面，已協助的集中在最下面（各自維持原本的時間順序）
+  const toHelp = [], helped = [];
+  others.forEach(r=>(rebookSentAt(r) ? helped : toHelp).push(r));
   const oldKb = c.querySelector('.kb'), keepX = oldKb ? oldKb.scrollLeft : 0;
   const wasOpen = !!(c.querySelector('.kb-other') && c.querySelector('.kb-other').open);
   c.innerHTML = `<div class="kb-jump">${cols.map(k=>`<button type="button" onclick="kbJump('${k.key}')" style="color:${k.color};">${k.title} ${k.items.length}</button>`).join('')}${others.length?`<button type="button" onclick="kbJump('other')" style="color:#8A8273;">⚪ 取消／爽約 ${others.length}</button>`:''}</div>
     <div class="kb-swipe">👉 左右滑動可以看其他欄</div>
     <div class="kb">${cols.map(k=>`<div class="kb-col" id="kb_${k.key}"><div class="kb-head" style="color:${k.color};"><span>${k.title}${k.key==='pending'&&k.items.some(isAwaitPay)?`<span style="font-size:13px; font-weight:800; color:#B0306A; margin-left:6px;">（其中 ${k.items.filter(isAwaitPay).length} 筆💸待付款）</span>`:''}</span><span class="kb-n">${k.items.length}</span></div>${k.items.length ? k.items.map(card).join('') : '<div class="kb-empty">目前沒有</div>'}</div>`).join('')}</div>
-    ${others.length?`<details class="kb-other" id="kb_other" ${(wasOpen || (st && !['待確認','已確認','已完成'].includes(st)))?'open':''}><summary>⚪ 已取消／臨時取消／無故爽約（${others.length}）　點我展開</summary><div style="margin-top:10px;">${others.map(card).join('')}</div></details>`:''}`;
+    ${others.length?`<details class="kb-other" id="kb_other" ${(wasOpen || (st && !['待確認','已確認','已完成'].includes(st)))?'open':''}><summary>⚪ 已取消／臨時取消／無故爽約（${others.length}）　點我展開</summary><div style="margin-top:10px;">${toHelp.map(card).join('')}${helped.length?`<div id="kb_helped" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#4C7A2E;">✅ 已協助改約（${helped.length}）</div>${helped.map(card).join('')}`:''}</div></details>`:''}`;
   const newKb = c.querySelector('.kb'); if(newKb && keepX) newKb.scrollLeft = keepX;
 }
 function kbJump(key){
