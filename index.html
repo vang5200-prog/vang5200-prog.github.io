@@ -1381,7 +1381,29 @@ function isToFinish(r){
   const min = getDurationMinutes(r.serviceName) + (r.addonNames||[]).reduce((n,x)=>n+getDurationMinutes(x),0);
   return t + min*60000 <= Date.now();
 }
-function statusBadge(r){ return isToFinish(r) ? '<span class="badge" style="background:#FFF4E5; color:#9A5B00;">🕘 待完成</span>' : isWaitRow(r) ? '<span class="badge" style="background:#EAF3EA; color:#55694F;">⏳ 候補第 '+Number(r.waitAhead)+' 位</span>' : isWaitTurn(r) ? '<span class="badge" style="background:#EAF3EA; color:#55694F;">🔔 輪到他了</span>' : isAwaitPay(r) ? '<span class="badge awaitpay">💸 待付款</span>' : '<span class="badge '+(STATUS_CLASS[r.status]||'')+'">'+r.status+'</span>'; }
+/* 儀表板用：這筆待確認到底要不要笑笑動手。me＝true 要處理；false＝系統或客戶那邊會繼續，不用動手（2026-12-20 笑笑要求分開）
+   payReported／payTimer／codeTimer 由後端提供；後端還是舊版時是 undefined，分不出來的一律當成要處理，不會漏掉 */
+function pendingTodo(r){
+  const me=text=>({me:true,text}), auto=text=>({me:false,text});
+  const paid=Number(r.price)>0, t=new Date(r.datetime).getTime();
+  if(!isNaN(t) && t<=Date.now()) return me('預約時間已經過了還沒確認，請到「預約清單」確認或取消');
+  if(paid && r.payReported) return me(isWaitRow(r)||isWaitTurn(r) ? '💰 他說已經匯款，但他是候補，請到 LINE 看訊息' : '💰 他說已經匯款了，核對收到錢後按「確認預約」');
+  if(isWaitRow(r)) return auto('候補中，輪到他時系統會自動通知');
+  if(isWaitTurn(r) && r.lineUserId) return auto('輪到他了，系統會自動傳匯款資訊給他（晚上 10 點到早上 9 點不傳，等早上 9 點）');
+  if(isAwaitPay(r)){
+    if(!r.lineUserId) return me('已傳匯款資訊（沒綁 LINE，不會自動取消），收到匯款後按「確認預約」');
+    if(r.payTimer) return auto('等他匯款，逾時系統會自動取消；他回報匯款後會移到「要你處理」');
+    return me(r.payTimer===undefined ? '已傳匯款資訊，收到匯款後按「確認預約」，還沒匯款就先不用理' : '已傳匯款資訊但沒有在計時，不會自動取消：收到匯款按「確認預約」，不等了就按「取消」');
+  }
+  if(!r.lineUserId){
+    if(r.codeTimer) return auto('等他把預約代碼傳到官方 LINE，逾時系統會自動取消');
+    const sv=r.campaignId && services.find(s=>String(s.id)===String(r.campaignId));
+    if(sv && Number(sv.campaignAutoCancelMin ?? 10)!==0 && !String(r.other||'').includes('後台補登')) return auto('免費活動：等他把代碼傳到官方 LINE，逾時系統會自動取消');
+    return me('還沒傳代碼到官方 LINE，請聯絡他，或按「婉拒」');
+  }
+  return me(paid ? '請確認金額，再按「💬 傳送應付金額給客戶」' : '不用匯款，確認時間可以就按「確認預約」');
+}
+function statusBadge(r){ return isToFinish(r) ? '<span class="badge" style="background:#FFF4E5; color:#9A5B00;">🕘 待完成</span>' : isWaitRow(r) ? '<span class="badge" style="background:#EAF3EA; color:#55694F;">⏳ 候補第 '+Number(r.waitAhead)+' 位</span>' : isWaitTurn(r) && r.lineUserId ? '<span class="badge" style="background:#EAF3EA; color:#55694F;">🔔 等系統通知他</span>' : isAwaitPay(r) && r.payReported ? '<span class="badge awaitpay">💰 說已匯款</span>' : isAwaitPay(r) ? '<span class="badge awaitpay">💸 待付款</span>' : '<span class="badge '+(STATUS_CLASS[r.status]||'')+'">'+r.status+'</span>'; }
 const DEFAULT_LINE='https://lin.ee/5VQ5gbz';
 
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
@@ -2222,7 +2244,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-20-193';
+const SITE_VERSION = 'v2026-12-20-194';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4108,7 +4130,9 @@ function renderDashboard(){
   const over=records.filter(r=>r.status==='已確認' && !isNaN(new Date(r.datetime)) && new Date(r.datetime).getTime()<=now.getTime()).sort((a,b)=>new Date(a.datetime)-new Date(b.datetime));
   const todayList=records.filter(r=>(r.status==='已確認') && (r.datetime||'').slice(0,10)===todayStr && !over.includes(r)).sort((a,b)=>new Date(a.datetime)-new Date(b.datetime));
   let html='';
-  if(pend.length) html+=head('💬 待確認（要你回覆）')+pend.map(r=>item(r,'請確認時間／金額後按「確認預約」')).join('');
+  const todos=pend.map(r=>({r, ...pendingTodo(r)})), mine=todos.filter(x=>x.me), autos=todos.filter(x=>!x.me);
+  const autoOpen=!!document.getElementById('dashAuto')?.open;
+  if(mine.length) html+=head('🔴 待確認・要你處理（'+mine.length+'）')+mine.map(x=>item(x.r,x.text)).join('');
   if(over.length) html+=head('🕘 諮詢時間已過，還沒結案')+over.map(r=>{
     const rep=reports.find(x=>x.bookingCode===r.code);
     const repTag = !rep ? '📝 報告書：還沒填' : (rep.isDraft ? '📝 報告書：草稿未完成' : '📝 報告書：已完成');
@@ -4116,7 +4140,9 @@ function renderDashboard(){
     return item(r, repTag+'　'+wpTag+'<br>都好了就到「預約清單」按結案');
   }).join('');
   if(todayList.length) html+=head('📅 今天稍後的預約')+todayList.map(r=>item(r,'')).join('');
-  document.getElementById('upcomingList').innerHTML = html || `<p style="font-size:15px; color:#999;">目前沒有需要處理的事 🎉</p>`;
+  html = html || `<p style="font-size:15px; color:#999;">目前沒有需要處理的事 🎉</p>`;
+  if(autos.length) html+=`<details id="dashAuto" ${autoOpen?'open':''} style="margin-top:16px; background:#F6F4F0; border:1px solid #E6E1D8; border-radius:12px; padding:10px 12px;"><summary style="cursor:pointer; font-size:14.5px; font-weight:700; color:#8A8273;">⏳ 系統處理中，你不用動手（${autos.length}）　點我看</summary>${autos.map(x=>item(x.r,x.text)).join('')}</details>`;
+  document.getElementById('upcomingList').innerHTML = html;
 }
 /* ===== 潛在學員名單（對靈氣療癒課程有興趣）=====
    名單跟著「同步」一起抓回來；leads 是 null 代表 Code.gs 還沒更新，勾勾先不出現 */
