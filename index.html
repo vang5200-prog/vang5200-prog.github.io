@@ -1350,7 +1350,14 @@ const STATUS_CLASS={'待確認':'pending','已確認':'confirmed','已完成':'d
 /* 待確認、而且已經傳過「應付金額＋匯款資訊」給客戶 → 顯示成粉紅色「待付款」（實際狀態還是待確認，收到錢後照樣按「確認預約」） */
 function isAwaitPay(r){ return !!r && r.status==='待確認' && !!r.paySent && Number(r.price)>0; }
 function isWaitRow(r){ return !!r && r.status==='待確認' && !r.paySent && Number(r.waitAhead)>0; }
-function statusBadge(r){ return isWaitRow(r) ? '<span class="badge" style="background:#EAF3EA; color:#55694F;">⏳ 候補第 '+Number(r.waitAhead)+' 位</span>' : isAwaitPay(r) ? '<span class="badge awaitpay">💸 待付款</span>' : '<span class="badge '+(STATUS_CLASS[r.status]||'')+'">'+r.status+'</span>'; }
+/* 待完成：已確認、諮詢時間（含時長）已經結束，但還沒按「結案」。實際狀態仍是「已確認」，按結案後才變「已完成」 */
+function isToFinish(r){
+  if(!r || r.status!=='已確認') return false;
+  const t = new Date(r.datetime).getTime(); if(isNaN(t)) return false;
+  const min = getDurationMinutes(r.serviceName) + (r.addonNames||[]).reduce((n,x)=>n+getDurationMinutes(x),0);
+  return t + min*60000 <= Date.now();
+}
+function statusBadge(r){ return isToFinish(r) ? '<span class="badge" style="background:#FFF4E5; color:#9A5B00;">🕘 待完成</span>' : isWaitRow(r) ? '<span class="badge" style="background:#EAF3EA; color:#55694F;">⏳ 候補第 '+Number(r.waitAhead)+' 位</span>' : isAwaitPay(r) ? '<span class="badge awaitpay">💸 待付款</span>' : '<span class="badge '+(STATUS_CLASS[r.status]||'')+'">'+r.status+'</span>'; }
 const DEFAULT_LINE='https://lin.ee/5VQ5gbz';
 
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
@@ -2186,7 +2193,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-19-188';
+const SITE_VERSION = 'v2026-12-19-189';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4175,29 +4182,42 @@ function renderList(){
       </div>
       ${(()=>{ const cnt = records.filter(x=>x.email && x.email===r.email && x.status==='無故爽約').length; return cnt>0 ? `<div style="font-size:14px; color:#A64545; margin-top:6px;">⚠️ 此客戶過去無故爽約 ${cnt} 次${cnt>=3?'（已達禁止預約門檻，請留意）':''}</div>` : ''; })()}
     </div>`;
-  // 三欄：待確認、已確認（日期近的在上面）、已完成（最近完成的在上面）；已取消等收在最下面。狀態一改，重畫時就會自動移到對的欄
+  // 三欄：待確認、已確認（還沒諮詢，最快要諮詢的在最上面）、待完成（諮詢完還沒結案，拖最久的在最上面）；
+  // 不用處理的收在下面：已取消等、已完成。狀態或時間一變，重畫時就會自動移到對的欄
   const t = r=>{ const x = new Date(r.datetime).getTime(); return isNaN(x) ? 0 : x; };
   const asc = (a,b)=>t(a)-t(b), desc = (a,b)=>t(b)-t(a);
   const cols = [
     { key:'pending', title:'🟡 待確認', color:'#B07A00', items:list.filter(r=>r.status==='待確認').sort(asc) },
-    { key:'confirmed', title:'🟢 已確認', color:'#4C7A2E', items:list.filter(r=>r.status==='已確認').sort(asc) },
-    { key:'done', title:'✅ 已完成', color:'#5B6B8A', items:list.filter(r=>r.status==='已完成').sort(desc) },
+    { key:'confirmed', title:'🟢 已確認', color:'#4C7A2E', items:list.filter(r=>r.status==='已確認' && !isToFinish(r)).sort(asc) },
+    { key:'finish', title:'🕘 待完成', color:'#9A5B00', items:list.filter(isToFinish).sort(asc) },
   ];
   const others = list.filter(r=>!['待確認','已確認','已完成'].includes(r.status)).sort(desc);
   // 還沒協助改約的排上面，已協助的集中在最下面（各自維持原本的時間順序）
   const toHelp = [], helped = [];
   others.forEach(r=>(rebookSentAt(r) ? helped : toHelp).push(r));
+  const doneList = list.filter(r=>r.status==='已完成').sort(desc);
+  window._toFinishKey = records.filter(isToFinish).map(r=>r.code).join();
+  // 沒有搜尋或篩選時，標出下一位要諮詢的客戶
+  const nextUp = (!q && !st && !sv) ? cols[1].items[0] : null;
+  const colCard = r=> r===nextUp ? `<div id="kb_next" style="margin:0 0 6px; padding:7px 12px; border-radius:10px; background:#4C7A2E; color:#fff; font-size:15px; font-weight:800;">👉 ${t(r)<=Date.now()?'正在諮詢':'下一位諮詢'}：${esc(r.name)}・${fmtDt(r.datetime)}</div>${card(r)}` : card(r);
+  const doneOpen = !!(document.getElementById('kb_done') && document.getElementById('kb_done').open);
   const oldKb = c.querySelector('.kb'), keepX = oldKb ? oldKb.scrollLeft : 0;
-  const wasOpen = !!(c.querySelector('.kb-other') && c.querySelector('.kb-other').open);
-  c.innerHTML = `<div class="kb-jump">${cols.map(k=>`<button type="button" onclick="kbJump('${k.key}')" style="color:${k.color};">${k.title} ${k.items.length}</button>`).join('')}${others.length?`<button type="button" onclick="kbJump('other')" style="color:#8A8273;">⚪ 取消／爽約 ${others.length}</button>`:''}</div>
+  const wasOpen = !!(document.getElementById('kb_other') && document.getElementById('kb_other').open);
+  c.innerHTML = `<div class="kb-jump">${cols.map(k=>`<button type="button" onclick="kbJump('${k.key}')" style="color:${k.color};">${k.title} ${k.items.length}</button>`).join('')}${others.length?`<button type="button" onclick="kbJump('other')" style="color:#8A8273;">⚪ 取消／爽約 ${others.length}</button>`:''}${doneList.length?`<button type="button" onclick="kbJump('done')" style="color:#5B6B8A;">✅ 已完成 ${doneList.length}</button>`:''}</div>
     <div class="kb-swipe">👉 左右滑動可以看其他欄</div>
-    <div class="kb">${cols.map(k=>`<div class="kb-col" id="kb_${k.key}"><div class="kb-head" style="color:${k.color};"><span>${k.title}${k.key==='pending'&&k.items.some(isAwaitPay)?`<span style="font-size:13px; font-weight:800; color:#B0306A; margin-left:6px;">（其中 ${k.items.filter(isAwaitPay).length} 筆💸待付款）</span>`:''}</span><span class="kb-n">${k.items.length}</span></div>${k.items.length ? k.items.map(card).join('') : '<div class="kb-empty">目前沒有</div>'}</div>`).join('')}</div>
-    ${others.length?`<details class="kb-other" id="kb_other" ${(wasOpen || (st && !['待確認','已確認','已完成'].includes(st)))?'open':''}><summary>⚪ 已取消／臨時取消／無故爽約（${others.length}）　點我展開</summary><div style="margin-top:10px;">${toHelp.map(card).join('')}${helped.length?`<div id="kb_helped" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#4C7A2E;">✅ 已協助改約（${helped.length}）</div>${helped.map(card).join('')}`:''}</div></details>`:''}`;
+    <div class="kb">${cols.map(k=>`<div class="kb-col" id="kb_${k.key}"><div class="kb-head" style="color:${k.color};"><span>${k.title}${k.key==='pending'&&k.items.some(isAwaitPay)?`<span style="font-size:13px; font-weight:800; color:#B0306A; margin-left:6px;">（其中 ${k.items.filter(isAwaitPay).length} 筆💸待付款）</span>`:''}</span><span class="kb-n">${k.items.length}</span></div>${k.items.length ? k.items.map(colCard).join('') : '<div class="kb-empty">目前沒有</div>'}</div>`).join('')}</div>
+    ${others.length?`<details class="kb-other" id="kb_other" ${(wasOpen || (st && !['待確認','已確認','已完成'].includes(st)))?'open':''}><summary>⚪ 已取消／臨時取消／無故爽約（${others.length}）　點我展開</summary><div style="margin-top:10px;">${toHelp.map(card).join('')}${helped.length?`<div id="kb_helped" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#4C7A2E;">✅ 已協助改約（${helped.length}）</div>${helped.map(card).join('')}`:''}</div></details>`:''}
+    ${doneList.length?`<details class="kb-other" id="kb_done" ${(doneOpen || st==='已完成')?'open':''}><summary style="color:#5B6B8A;">✅ 已完成（${doneList.length}）　點我展開</summary><div style="margin-top:10px;">${doneList.map(card).join('')}</div></details>`:''}`;
   const newKb = c.querySelector('.kb'); if(newKb && keepX) newKb.scrollLeft = keepX;
 }
+/* 頁面開著沒動時，諮詢時間一過就自動從「已確認」移到「待完成」 */
+setInterval(()=>{
+  if(!isAdmin || document.hidden || window._toFinishKey===undefined) return;
+  if(records.filter(isToFinish).map(r=>r.code).join() !== window._toFinishKey){ renderList(); renderDashboard(); }
+}, 30000);
 function kbJump(key){
   const el = document.getElementById('kb_'+key); if(!el) return;
-  if(key==='other'){ el.open = true; el.scrollIntoView({behavior:'smooth', block:'start'}); return; }
+  if(key==='other' || key==='done'){ el.open = true; el.scrollIntoView({behavior:'smooth', block:'start'}); return; }
   const kb = el.parentElement;
   if(kb && kb.scrollWidth > kb.clientWidth + 4){ kb.scrollTo({left: el.offsetLeft - kb.offsetLeft, behavior:'smooth'}); kb.scrollIntoView({behavior:'smooth', block:'start'}); }
   else el.scrollIntoView({behavior:'smooth', block:'start'});
