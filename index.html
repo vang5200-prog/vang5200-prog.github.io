@@ -2186,7 +2186,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-19-186';
+const SITE_VERSION = 'v2026-12-19-187';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4167,7 +4167,7 @@ function renderList(){
         ${r.status==='已確認'&&!r.campaignId?`<button onclick="copyBookingSuccess('${r.id}')">📋 複製預約成功訊息</button>`:''}
         ${r.campaignId?`<button onclick="copyCampaignSuccess('${r.id}')" style="background:#FFF3D6; border-color:#E5C14D; color:#7a5a00;">📋 複製免費名額成功訊息（含注意事項）</button>`:''}
         ${(r.campaignId && r.email && !r.lineUserId)?`<button onclick="emailCampaignSuccess('${r.id}')" style="background:#FFF3D6; border-color:#E5C14D; color:#7a5a00;">✉️ 用 Email 寄出預約成功訊息</button>`:''}
-        ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?`<button onclick="openRebookHelp('${r.id}')" style="background:#EEF7E8; border-color:#9CC27E; color:#4C7A2E;">💬 協助改約</button>`:''}
+        ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?(()=>{ const t=rebookSentAt(r); return t ? `<button onclick="openRebookHelp('${r.id}')" style="background:#4C7A2E; border-color:#4C7A2E; color:#fff;">✅ 已協助改約（${esc(t)}）</button>` : `<button onclick="openRebookHelp('${r.id}')" style="background:#EEF7E8; border-color:#9CC27E; color:#4C7A2E;">💬 協助改約</button>`; })():''}
         ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?`<button onclick="copyRebook('${r.id}')">📋 複製重新預約訊息</button>`:''}
         <button onclick="openForm('${r.id}')">編輯</button>
         ${r.status!=='已取消'?`<button onclick="quickStatus('${r.id}','已取消')">取消</button>`:''}
@@ -4463,17 +4463,25 @@ function rebookHelpText(r, byEmail){
             : '送出後，記得把新的預約代碼傳到這裡。如果找不到適合的時間，直接回覆我你方便的日期和時段就可以了 🙏'].join('\n');
 }
 const K_REBOOK_SENT = 'rt_rebook_sent';
+function rebookStamp(ms){ const d=new Date(ms), p=n=>String(n).padStart(2,'0'); return (d.getMonth()+1)+'/'+d.getDate()+' '+p(d.getHours())+':'+p(d.getMinutes()); }
+/* 最後一次協助改約的時間：優先看備註裡的紀錄（存在雲端，每台裝置都看得到），沒有再看這台裝置的紀錄 */
+function rebookSentAt(r){
+  const m=[...String(r.other||'').matchAll(/【(\d+\/\d+ \d+:\d+) 已(?:傳 LINE|寄 Email)協助改約】/g)].pop();
+  if(m) return m[1];
+  const t=r.code && loadJSON(K_REBOOK_SENT,{})[r.code];
+  return t ? rebookStamp(t) : '';
+}
 function openRebookHelp(id){
   const r=records.find(x=>x.id===id); if(!r) return;
   const t=rebookTarget(r);
   if(!t){ alert('這位客戶沒有綁定 LINE，也沒有留下正確的 Email，系統沒辦法直接聯絡他。'); return; }
   document.getElementById('rebookBox')?.remove();
-  const last=loadJSON(K_REBOOK_SENT,{})[r.code];
+  const last=rebookSentAt(r);
   const box=document.createElement('div'); box.id='rebookBox';
   box.style.cssText='position:fixed; inset:0; box-sizing:border-box; z-index:9999; background:rgba(40,30,20,.45); display:flex; align-items:center; justify-content:center; padding:16px;';
   box.innerHTML=`<div style="background:#fff; border-radius:16px; padding:18px; box-sizing:border-box; width:100%; max-width:520px; max-height:92vh; overflow:auto;">
       <div style="font-weight:900; font-size:18px; margin-bottom:6px;">💬 協助「${esc(r.name||'客戶')}」改約</div>
-      <div style="font-size:14.5px; color:#777; margin-bottom:10px; line-height:1.7;">${esc(t.how)}<br>內容可以直接修改，按「傳送」才會送出。${last?`<br><b style="color:#9A5B00;">⚠️ 這台裝置 ${esc(new Date(last).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))} 已經傳過一次</b>`:''}</div>
+      <div style="font-size:14.5px; color:#777; margin-bottom:10px; line-height:1.7;">${esc(t.how)}<br>內容可以直接修改，按「傳送」才會送出。${last?`<br><b style="color:#9A5B00;">⚠️ ${esc(last)} 已經傳過一次</b>`:''}</div>
       <textarea id="rebookText" style="width:100%; box-sizing:border-box; height:300px; font-size:15.5px; line-height:1.7; padding:12px; border:1px solid #EADFC8; border-radius:12px;"></textarea>
       <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
         <button type="button" id="rebookNo" style="padding:10px 16px; border-radius:999px; border:1px solid #DDD; background:#fff; font-size:15px;">先不要</button>
@@ -4494,7 +4502,12 @@ async function sendRebookHelp(r, t){
   if(!j||!j.ok){ go.disabled=false; go.textContent=label; alert('沒有確認送出，可能是網路問題。\n\n重傳之前，請先到'+(t.uid?'官方 LINE':'Gmail「寄件備份」')+'看有沒有送出，避免客戶收到兩次。'); return; }
   const m=loadJSON(K_REBOOK_SENT,{}); m[r.code]=Date.now(); localStorage.setItem(K_REBOOK_SENT, JSON.stringify(m));
   document.getElementById('rebookBox')?.remove();
-  toast(t.uid ? '已傳 LINE 給客戶，等他回覆就會出現在官方 LINE 最上面' : '已寄 Email 給客戶');
+  // 記到備註並存回雲端，手機和電腦都看得到「已協助改約」
+  r.other=(r.other?r.other+'\n':'')+'【'+rebookStamp(Date.now())+' 已'+(t.uid?'傳 LINE':'寄 Email')+'協助改約】';
+  saveRecords(records); renderList();
+  toast(t.uid ? '✅ 已傳 LINE 給客戶，等他回覆就會出現在官方 LINE 最上面' : '✅ 已寄 Email 給客戶');
+  let k=null; try{ k=await ocCall({type:'updateRecord', code:r.code, other:r.other}); }catch(e){}
+  if(!k||!k.ok) toast('訊息已送出，但「已協助」的紀錄沒有存到雲端，只有這台裝置看得到');
 }
 function openRejectEmail(id){
   const r=records.find(x=>x.id===id); if(!r) return;
