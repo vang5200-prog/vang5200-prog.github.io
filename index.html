@@ -2186,7 +2186,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-19-185';
+const SITE_VERSION = 'v2026-12-19-186';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4167,6 +4167,7 @@ function renderList(){
         ${r.status==='已確認'&&!r.campaignId?`<button onclick="copyBookingSuccess('${r.id}')">📋 複製預約成功訊息</button>`:''}
         ${r.campaignId?`<button onclick="copyCampaignSuccess('${r.id}')" style="background:#FFF3D6; border-color:#E5C14D; color:#7a5a00;">📋 複製免費名額成功訊息（含注意事項）</button>`:''}
         ${(r.campaignId && r.email && !r.lineUserId)?`<button onclick="emailCampaignSuccess('${r.id}')" style="background:#FFF3D6; border-color:#E5C14D; color:#7a5a00;">✉️ 用 Email 寄出預約成功訊息</button>`:''}
+        ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?`<button onclick="openRebookHelp('${r.id}')" style="background:#EEF7E8; border-color:#9CC27E; color:#4C7A2E;">💬 協助改約</button>`:''}
         ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?`<button onclick="copyRebook('${r.id}')">📋 複製重新預約訊息</button>`:''}
         <button onclick="openForm('${r.id}')">編輯</button>
         ${r.status!=='已取消'?`<button onclick="quickStatus('${r.id}','已取消')">取消</button>`:''}
@@ -4444,6 +4445,57 @@ async function notifyPackageProgress(rec){
 function canEmailOnly(r){ return !!r && !r.lineUserId && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(r.email||'').trim()); }
 /* 婉拒沒綁 LINE 的客戶：先跳出可以修改的信件內容，按「寄出」才會取消預約並寄信。
    已取消的預約也可以開（之前婉拒時沒通知到、或寄信失敗要重寄），那時只寄信、不動狀態 */
+/* 協助改約：不用到官方 LINE 找人，直接從後台把改約訊息傳給客戶。
+   這筆沒綁 LINE 時，用同一個 Email 的其他預約找；都沒有就改寄 Email。 */
+function rebookTarget(r){
+  if(r.lineUserId) return { uid:r.lineUserId, how:'傳到這位客戶的官方 LINE' };
+  const em = String(r.email||'').trim().toLowerCase();
+  const o = em && records.filter(x=>x.lineUserId && String(x.email||'').trim().toLowerCase()===em).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0))[0];
+  if(o) return { uid:o.lineUserId, how:'這筆沒有綁定 LINE，改用同一個 Email 的另一筆預約（'+(o.name||'')+'，'+fmtDt(o.datetime)+'）綁定的官方 LINE' };
+  if(canEmailOnly(r)) return { email:String(r.email).trim(), how:'這位客戶沒有綁定 LINE，改寄 Email 到 '+String(r.email).trim() };
+  return null;
+}
+function rebookHelpText(r, byEmail){
+  const svc = r.campaignId ? null : services.find(x=>x.id===svcIdOfName(r.serviceName) && !x.hidden && !x.isCharity);
+  const link = 'https://liff.line.me/2011943452-nCJtas3G' + (svc ? '/?service='+encodeURIComponent(svc.id)+'&go=book' : '');
+  return ['嗨 '+(r.name||'')+'，','','你原本預約的時段（'+fmtDt(r.datetime)+'）已經取消了。如果還想預約，我可以協助你改約其他時間 💛','','點下面連結就能重新選日期和時段 👇',link,'',
+    byEmail ? '送出後，記得加入官方 LINE 並回傳新的預約代碼。如果找不到適合的時間，直接回覆這封信，告訴我你方便的日期和時段就可以了 🙏'
+            : '送出後，記得把新的預約代碼傳到這裡。如果找不到適合的時間，直接回覆我你方便的日期和時段就可以了 🙏'].join('\n');
+}
+const K_REBOOK_SENT = 'rt_rebook_sent';
+function openRebookHelp(id){
+  const r=records.find(x=>x.id===id); if(!r) return;
+  const t=rebookTarget(r);
+  if(!t){ alert('這位客戶沒有綁定 LINE，也沒有留下正確的 Email，系統沒辦法直接聯絡他。'); return; }
+  document.getElementById('rebookBox')?.remove();
+  const last=loadJSON(K_REBOOK_SENT,{})[r.code];
+  const box=document.createElement('div'); box.id='rebookBox';
+  box.style.cssText='position:fixed; inset:0; box-sizing:border-box; z-index:9999; background:rgba(40,30,20,.45); display:flex; align-items:center; justify-content:center; padding:16px;';
+  box.innerHTML=`<div style="background:#fff; border-radius:16px; padding:18px; box-sizing:border-box; width:100%; max-width:520px; max-height:92vh; overflow:auto;">
+      <div style="font-weight:900; font-size:18px; margin-bottom:6px;">💬 協助「${esc(r.name||'客戶')}」改約</div>
+      <div style="font-size:14.5px; color:#777; margin-bottom:10px; line-height:1.7;">${esc(t.how)}<br>內容可以直接修改，按「傳送」才會送出。${last?`<br><b style="color:#9A5B00;">⚠️ 這台裝置 ${esc(new Date(last).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))} 已經傳過一次</b>`:''}</div>
+      <textarea id="rebookText" style="width:100%; box-sizing:border-box; height:300px; font-size:15.5px; line-height:1.7; padding:12px; border:1px solid #EADFC8; border-radius:12px;"></textarea>
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+        <button type="button" id="rebookNo" style="padding:10px 16px; border-radius:999px; border:1px solid #DDD; background:#fff; font-size:15px;">先不要</button>
+        <button type="button" id="rebookGo" style="padding:10px 18px; border-radius:999px; border:0; background:#4C7A2E; color:#fff; font-weight:800; font-size:15px;">${t.uid?'傳送 LINE':'寄出 Email'}</button>
+      </div></div>`;
+  document.body.appendChild(box);
+  document.getElementById('rebookText').value=rebookHelpText(r, !t.uid);
+  document.getElementById('rebookNo').onclick=()=>box.remove();
+  document.getElementById('rebookGo').onclick=()=>sendRebookHelp(r, t);
+}
+async function sendRebookHelp(r, t){
+  const go=document.getElementById('rebookGo'), text=document.getElementById('rebookText').value.trim();
+  if(!text){ toast('訊息內容是空的'); return; }
+  if(!webhookUrl){ toast('尚未設定雲端網址'); return; }
+  const label=go.textContent; go.disabled=true; go.textContent='傳送中…';
+  let j=null;
+  try{ j=await ocCall(t.uid ? {type:'pushCustomerText', lineUserId:t.uid, text} : {type:'sendPlainEmail', email:t.email, subject:'協助你改約｜'+String(r.serviceName||'').split(' - ')[0], body:text}); }catch(e){}
+  if(!j||!j.ok){ go.disabled=false; go.textContent=label; alert('沒有確認送出，可能是網路問題。\n\n重傳之前，請先到'+(t.uid?'官方 LINE':'Gmail「寄件備份」')+'看有沒有送出，避免客戶收到兩次。'); return; }
+  const m=loadJSON(K_REBOOK_SENT,{}); m[r.code]=Date.now(); localStorage.setItem(K_REBOOK_SENT, JSON.stringify(m));
+  document.getElementById('rebookBox')?.remove();
+  toast(t.uid ? '已傳 LINE 給客戶，等他回覆就會出現在官方 LINE 最上面' : '已寄 Email 給客戶');
+}
 function openRejectEmail(id){
   const r=records.find(x=>x.id===id); if(!r) return;
   document.getElementById('rejMailBox')?.remove();
