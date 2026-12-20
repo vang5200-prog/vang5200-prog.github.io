@@ -2244,7 +2244,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-20-195';
+const SITE_VERSION = 'v2026-12-20-196';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4287,6 +4287,7 @@ function renderList(){
       ${r.status==='已確認'?(()=>{ const t=new Date(r.datetime); const past=!isNaN(t)&&t.getTime()<=Date.now();
         return past ? `<div class="rec-note" style="background:#FFF4E5; color:#9A5B00;">🕘 諮詢時間已過，還沒結案（做完報告書後，記得按下面「結案」）</div>` : `<div class="rec-note">⏳ 還沒諮詢</div>`; })():''}
       ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?(()=>{ const n=rebookedAs(r); return n ? `<div class="rec-note" style="background:#EEF7E8; color:#4C7A2E;">${n.status==='待確認'?'⏳ 他已經重新預約，還沒確認':'🎉 改約成功'}：${fmtDt(n.datetime)}（🔑 ${esc(n.code)}）</div>` : ''; })():''}
+      ${(r.status==='已取消' && r.rebookAt && !rebookSentAt(r) && !rebookedAs(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">🤖 他如果沒有重新預約，系統會在 ${rebookStamp(r.rebookAt)} 自動傳 LINE 協助改約，你不用動手</div>`:''}
       <div class="rec-actions">
         ${r.status==='待確認'?`<button class="primary" onclick="quickStatus('${r.id}','已確認')">確認預約</button>`:''}
         ${r.status==='已確認'?(()=>{ const t=new Date(r.datetime); const past = !isNaN(t) && t.getTime() <= Date.now();
@@ -4335,9 +4336,10 @@ function renderList(){
   const others = list.filter(r=>!['待確認','已確認','已完成'].includes(r.status)).sort(desc);
   // 還沒協助改約的排上面，已協助的集中在最下面（各自維持原本的時間順序）
   // 協助後已經重新預約並確認的：改約成功，不用再處理，收進最底下的小格
-  const toHelp = [], helped = [], rebooked = [];
-  others.forEach(r=>{ const n = rebookedAs(r); (n && n.status!=='待確認' ? rebooked : rebookSentAt(r) ? helped : toHelp).push(r); });
-  const othersN = toHelp.length + helped.length;
+  const toHelp = [], helped = [], rebooked = [], autos = [];
+  // autos：系統隔天會自動傳，或他已經重新登記、等確認 → 都不用動手
+  others.forEach(r=>{ const n = rebookedAs(r); (n && n.status!=='待確認' ? rebooked : n || (r.rebookAt && !rebookSentAt(r)) ? autos : rebookSentAt(r) ? helped : toHelp).push(r); });
+  const othersN = toHelp.length + autos.length + helped.length;
   const rebookedOpen = !!(document.getElementById('kb_rebooked') && document.getElementById('kb_rebooked').open);
   const doneList = list.filter(r=>r.status==='已完成').sort(desc);
   window._toFinishKey = records.filter(isToFinish).map(r=>r.code).join();
@@ -4350,7 +4352,7 @@ function renderList(){
   c.innerHTML = `<div class="kb-jump">${cols.map(k=>`<button type="button" onclick="kbJump('${k.key}')" style="color:${k.color};">${k.title} ${k.items.length}</button>`).join('')}${others.length?`<button type="button" onclick="kbJump('other')" style="color:#8A8273;">⚪ 取消／爽約 ${othersN}</button>`:''}${doneList.length?`<button type="button" onclick="kbJump('done')" style="color:#5B6B8A;">✅ 已完成 ${doneList.length}</button>`:''}</div>
     <div class="kb-swipe">👉 左右滑動，或點上面的按鈕，可以看其他欄</div>
     <div class="kb">${cols.map(k=>`<div class="kb-col" id="kb_${k.key}"><div class="kb-head" style="color:${k.color};"><span>${k.title}${k.key==='pending'&&k.items.some(isAwaitPay)?`<span style="font-size:13px; font-weight:800; color:#B0306A; margin-left:6px;">（其中 ${k.items.filter(isAwaitPay).length} 筆💸待付款）</span>`:''}</span><span class="kb-n">${k.items.length}</span></div>${k.items.length ? k.items.map(colCard).join('') : '<div class="kb-empty">目前沒有</div>'}</div>`).join('')}</div>
-    ${others.length?`<details class="kb-other" id="kb_other" ${(wasOpen || (st && !['待確認','已確認','已完成'].includes(st)))?'open':''}><summary>⚪ 已取消／臨時取消／無故爽約（${othersN}）　點我展開</summary><div style="margin-top:10px;">${toHelp.map(card).join('')}${helped.length?`<div id="kb_helped" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#4C7A2E;">✅ 已協助改約（${helped.length}）</div>${helped.map(card).join('')}`:''}${rebooked.length?`<details id="kb_rebooked" ${(rebookedOpen||q)?'open':''} style="margin-top:18px; padding-top:12px; border-top:1.5px dashed #C9DFC9;"><summary style="color:#4C7A2E;">🎉 改約成功（${rebooked.length}）　不用處理，點我查看</summary><div style="margin-top:10px;">${rebooked.map(card).join('')}</div></details>`:''}</div></details>`:''}
+    ${others.length?`<details class="kb-other" id="kb_other" ${(wasOpen || (st && !['待確認','已確認','已完成'].includes(st)))?'open':''}><summary>⚪ 已取消／臨時取消／無故爽約（${othersN}）　點我展開</summary><div style="margin-top:10px;">${toHelp.map(card).join('')}${autos.length?`<div id="kb_autos" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#55694F;">🤖 不用你動手（${autos.length}）　系統會自動傳，或他已經重新登記</div>${autos.map(card).join('')}`:''}${helped.length?`<div id="kb_helped" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#4C7A2E;">✅ 已協助改約（${helped.length}）</div>${helped.map(card).join('')}`:''}${rebooked.length?`<details id="kb_rebooked" ${(rebookedOpen||q)?'open':''} style="margin-top:18px; padding-top:12px; border-top:1.5px dashed #C9DFC9;"><summary style="color:#4C7A2E;">🎉 改約成功（${rebooked.length}）　不用處理，點我查看</summary><div style="margin-top:10px;">${rebooked.map(card).join('')}</div></details>`:''}</div></details>`:''}
     ${doneList.length?`<details class="kb-other" id="kb_done" ${(doneOpen || st==='已完成')?'open':''}><summary style="color:#5B6B8A;">✅ 已完成（${doneList.length}）　點我展開</summary><div style="margin-top:10px;">${doneList.map(card).join('')}</div></details>`:''}`;
   const newKb = c.querySelector('.kb'); if(newKb && keepX) newKb.scrollLeft = keepX;
 }
@@ -4634,15 +4636,13 @@ function rebookHelpText(r, byEmail){
 const K_REBOOK_SENT = 'rt_rebook_sent';
 function rebookStamp(ms){ const d=new Date(ms), p=n=>String(n).padStart(2,'0'); return (d.getMonth()+1)+'/'+d.getDate()+' '+p(d.getHours())+':'+p(d.getMinutes()); }
 /* 最後一次協助改約的時間：優先看備註裡的紀錄（存在雲端，每台裝置都看得到），沒有再看這台裝置的紀錄 */
-/* 協助改約之後，同一位客戶（Email 或 LINE 相同）有沒有新的預約。
+/* 這筆取消之後，同一位客戶（Email 或 LINE 相同）有沒有更晚登記的預約（不管有沒有按過協助改約）。
    回傳新的那一筆：已確認／已完成優先，其次待確認；被取消的不算 */
 function rebookedAs(r){
-  const s = rebookSentAt(r); if(!s) return null;
-  const m = s.match(/(\d+)\/(\d+) (\d+):(\d+)/); if(!m) return null;
-  const now = new Date(), d = new Date(now.getFullYear(), m[1]-1, +m[2], +m[3], +m[4]);
-  if(d.getTime() > now.getTime() + 864e5) d.setFullYear(d.getFullYear()-1);   // 記錄沒有年份：比現在還晚就是去年的
+  if(!['已取消','臨時取消','無故爽約'].includes(r.status)) return null;
+  const since = Number(r.createdAt)||0; if(!since) return null;
   const em = String(r.email||'').trim().toLowerCase(), uid = r.lineUserId||'';
-  const hit = records.filter(x=>x!==r && x.code!==r.code && Number(x.createdAt)>=d.getTime() &&
+  const hit = records.filter(x=>x!==r && x.code!==r.code && Number(x.createdAt)>since &&
     ((em && String(x.email||'').trim().toLowerCase()===em) || (uid && x.lineUserId===uid)));
   return hit.find(x=>x.status==='已確認'||x.status==='已完成') || hit.find(x=>x.status==='待確認') || null;
 }
