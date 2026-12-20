@@ -929,11 +929,11 @@ function getLinkParam(name){
 
     <div class="admin-section active" id="tab-dashboard">
       <div class="sync-info" style="font-size:14px; color:#999; margin:0 0 10px; line-height:1.6;"></div>
-      <div class="stat-grid" id="statGrid"></div>
-      <div class="panel">
-        <h3>📌 現在要處理的事</h3>
+      <div class="panel" style="margin-bottom:18px;">
+        <h3 id="todoTitle">📌 要你做的事</h3>
         <div id="upcomingList"></div>
       </div>
+      <div class="stat-grid" id="statGrid"></div>
     </div>
 
     <div class="admin-section" id="tab-list">
@@ -2245,7 +2245,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-20-198';
+const SITE_VERSION = 'v2026-12-20-199';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4119,7 +4119,40 @@ function confirmedAllCard(nt){
   const months=Object.keys(by).sort().map(k=>`${k==='9999'?'日期不明':k.slice(0,4)+' 年 '+Number(k.slice(5))+' 月'}：${nt(total(by[k]))}（${by[k].length} 筆）`).join('<br>');
   return `<div class="stat-card" style="grid-column:1/-1;"><div class="num">${nt(total(all))}</div><div class="lab">💰 所有月份已確認的金額（共 ${all.length} 筆：還沒諮詢 ${all.length-fin} 筆、待完成 ${fin} 筆${free?'；其中 '+free+' 筆免費':''}）<br>${months}</div></div>`;
 }
+/* 網站需要的後端版本：線上的比這個舊，儀表板就提醒笑笑部署（每次改 Code.gs 一起改，rt.mjs check 會檢查） */
+const NEED_BACKEND = '後端-2026-12-20-10';
+let backendVer = '', backendAt = 0;
+async function checkBackendVer(){
+  if(!webhookUrl || backendVer>=NEED_BACKEND || Date.now()-backendAt<60000) return;
+  backendAt = Date.now();
+  try{
+    const j = await (await fetch(webhookUrl+(webhookUrl.includes('?')?'&':'?')+'action=version')).json();
+    const v = String(j && j.version || '');
+    if(v && v!==backendVer){ backendVer = v; renderDashboard(); }
+  }catch(e){}
+}
+/* 逾時取消後客戶才說已匯款，而且你還沒處理 */
+function isLatePaid(r){ return r.status==='已取消' && !!r.latePaid && !/已處理逾時匯款】/.test(String(r.other||'')); }
+async function doneLatePaid(id, btn){
+  const r=records.find(x=>x.id===id); if(!r) return;
+  if(!confirm('「'+(r.name||'客戶')+'」這筆處理好了嗎？\n\n按「確定」後會從待辦拿掉，不會傳訊息給客戶。\n\n（如果有收到錢、要恢復預約，請按「取消」，再按「去處理」。）')) return;
+  btn.disabled=true;
+  const other=(r.other?r.other+'\n':'')+'【'+rebookStamp(Date.now())+' 已處理逾時匯款】';
+  let k=null; try{ k=await ocCall({type:'updateRecord', code:r.code, other}); }catch(e){}
+  if(!k||!k.ok){ btn.disabled=false; toast('沒有存到雲端，請再按一次'); return; }
+  r.other=other; saveRecords(records); renderList(); renderDashboard(); toast('✅ 已從待辦拿掉');
+}
+/* 儀表板「去處理」：到預約清單、清掉篩選，直接捲到那張卡片 */
+function goBooking(code){
+  switchAdminTab('list');
+  const s=document.getElementById('searchInput');
+  s.value=''; document.getElementById('filterStatus').value=''; document.getElementById('filterService').value='';
+  renderList();
+  if(![...document.querySelectorAll('#listContainer .rec-card')].some(el=>el.dataset.code===code)){ s.value=code; renderList(); }
+  jumpToCodeHit(code);
+}
 function renderDashboard(){
+  checkBackendVer();
   const now=new Date();
   const ym=now.getFullYear()*12+now.getMonth();
   const ymOf=r=>{ const t=new Date(r.datetime); return isNaN(t)?-1:t.getFullYear()*12+t.getMonth(); };
@@ -4140,25 +4173,30 @@ function renderDashboard(){
       return `<div class="stat-card"><div class="num">${nt(pv)}</div><div class="lab">📊 上個月營收（${prev.length} 筆）<br>${cmp}</div></div>`; })()+confirmedAllCard(nt);
   // 要處理的事：待確認 → 諮詢時間已過還沒結案（附報告書／桌布進度）→ 今天的預約
   const todayStr=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
-  const item=(r,tags,bg)=>`<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 0; border-bottom:1px dashed #F0E8D8; font-size:15.5px;">
+  const item=(r,tags,btn)=>`<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 0; border-bottom:1px dashed #F0E8D8; font-size:15.5px;">
       <div><b>${esc(r.name)}</b> · ${esc((r.serviceName||'').split(' - ')[0])}<div style="font-size:14px; color:#999;">${fmtDt(r.datetime)}</div><div style="font-size:13.5px; margin-top:3px; color:#9A5B00;">${tags}</div></div>
-      ${statusBadge(r)}</div>`;
+      <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px; flex:none;">${statusBadge(r)}${btn?`<button type="button" onclick="goBooking('${esc(r.code)}')" style="padding:8px 14px; border-radius:999px; border:0; background:#4C7A2E; color:#fff; font-size:14.5px; font-weight:800; white-space:nowrap;">去處理 →</button>`:''}${btn==='late'?`<button type="button" onclick="doneLatePaid('${r.id}',this)" style="padding:7px 12px; border-radius:999px; border:1px solid #DDD; background:#fff; font-size:14px; white-space:nowrap;">✔ 處理好了</button>`:''}</div></div>`;
   const head=t=>`<div style="font-size:14.5px; font-weight:700; color:var(--brown); margin:14px 0 2px;">${t}</div>`;
   const pend=records.filter(r=>r.status==='待確認').sort((a,b)=>new Date(a.datetime)-new Date(b.datetime));
-  const over=records.filter(r=>r.status==='已確認' && !isNaN(new Date(r.datetime)) && new Date(r.datetime).getTime()<=now.getTime()).sort((a,b)=>new Date(a.datetime)-new Date(b.datetime));
+  const over=records.filter(isToFinish).sort((a,b)=>new Date(a.datetime)-new Date(b.datetime));
   const todayList=records.filter(r=>(r.status==='已確認') && (r.datetime||'').slice(0,10)===todayStr && !over.includes(r)).sort((a,b)=>new Date(a.datetime)-new Date(b.datetime));
   let html='';
   const todos=pend.map(r=>({r, ...pendingTodo(r)})), mine=todos.filter(x=>x.me), autos=todos.filter(x=>!x.me);
   const autoOpen=!!document.getElementById('dashAuto')?.open;
-  if(mine.length) html+=head('🔴 待確認・要你處理（'+mine.length+'）')+mine.map(x=>item(x.r,x.text)).join('');
-  if(over.length) html+=head('🕘 諮詢時間已過，還沒結案')+over.map(r=>{
+  const late=records.filter(isLatePaid), needDeploy=!!backendVer && backendVer<NEED_BACKEND;
+  const todoN=late.length+mine.length+over.length+(needDeploy?1:0);
+  document.getElementById('todoTitle').textContent = todoN ? '📌 要你做的事（'+todoN+'）' : '📌 要你做的事';
+  if(late.length) html+=head('💰 被取消後說已經匯款（'+late.length+'）')+late.map(r=>item(r,'請核對有沒有收到錢。<br>有收到：按「去處理」→「編輯」，把狀態改回「待確認」，再按「確認預約」。<br>沒收到：到 LINE 回覆他，再按「處理好了」。','late')).join('');
+  if(mine.length) html+=head('🔴 待確認（'+mine.length+'）')+mine.map(x=>item(x.r,x.text,true)).join('');
+  if(over.length) html+=head('🕘 諮詢完還沒結案（'+over.length+'）')+over.map(r=>{
     const rep=reports.find(x=>x.bookingCode===r.code);
     const repTag = !rep ? '📝 報告書：還沒填' : (rep.isDraft ? '📝 報告書：草稿未完成' : '📝 報告書：已完成');
     const wpTag = r.wpDone ? '🖼️ 桌布：已做好' : '🖼️ 桌布：還沒做';
-    return item(r, repTag+'　'+wpTag+'<br>都好了就到「預約清單」按結案');
+    return item(r, repTag+'　'+wpTag+'<br>都好了就按「結案」', true);
   }).join('');
-  if(todayList.length) html+=head('📅 今天稍後的預約')+todayList.map(r=>item(r,'')).join('');
-  html = html || `<p style="font-size:15px; color:#999;">目前沒有需要處理的事 🎉</p>`;
+  if(needDeploy) html+=head('🔧 系統更新')+`<div style="padding:9px 0; border-bottom:1px dashed #F0E8D8; font-size:15.5px; line-height:1.7;"><b>後端程式要部署新版本</b><div style="font-size:14px; color:#9A5B00;">把 Claude 傳給你的「要貼到AppsScript的程式.txt」全選複製，貼到 Apps Script 取代全部、存檔，再按「部署 → 管理部署作業 → 編輯 → 新版本 → 部署」。<br>部署好，重新整理後這一項會自動消失。</div></div>`;
+  html = html || `<p style="font-size:15px; color:#4C7A2E; font-weight:700;">目前沒有要你做的事 🎉</p>`;
+  if(todayList.length) html+=head('📅 今天的預約（'+todayList.length+'）')+todayList.map(r=>item(r,'')).join('');
   if(autos.length) html+=`<details id="dashAuto" ${autoOpen?'open':''} style="margin-top:16px; background:#F6F4F0; border:1px solid #E6E1D8; border-radius:12px; padding:10px 12px;"><summary style="cursor:pointer; font-size:14.5px; font-weight:700; color:#8A8273;">⏳ 系統處理中，你不用動手（${autos.length}）　點我看</summary>${autos.map(x=>item(x.r,x.text)).join('')}</details>`;
   document.getElementById('upcomingList').innerHTML = html;
 }
@@ -4297,6 +4335,7 @@ function renderList(){
       ${r.status==='已確認'?(()=>{ const t=new Date(r.datetime); const past=!isNaN(t)&&t.getTime()<=Date.now();
         return past ? `<div class="rec-note" style="background:#FFF4E5; color:#9A5B00;">🕘 諮詢時間已過，還沒結案（做完報告書後，記得按下面「結案」）</div>` : `<div class="rec-note">⏳ 還沒諮詢</div>`; })():''}
       ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?(()=>{ const n=rebookedAs(r); return n ? `<div class="rec-note" style="background:#EEF7E8; color:#4C7A2E;">${n.status==='待確認'?'⏳ 他已經重新預約，還沒確認':'🎉 改約成功'}：${fmtDt(n.datetime)}（🔑 ${esc(n.code)}）</div>` : ''; })():''}
+      ${isLatePaid(r)?`<div class="rec-note" style="background:#FFF1F0;color:#B3261E;">💰 取消後他說已經匯款了，請核對。有收到錢：按「編輯」把狀態改回「待確認」，再按「確認預約」</div>`:''}
       ${(!rebookedAs(r) && cancelWhy(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">${cancelWhy(r)}，你不用動手</div>`:''}
       ${(()=>{ const k=r.status==='已取消'?records.filter(x=>x.status==='已取消' && samePerson(x,r)):[]; return k.length>1 && !k.some(x=>Number(x.createdAt)>Number(r.createdAt)) ? `<div class="rec-note">📌 這位客戶一共取消 ${k.length} 筆，清單只顯示最新這筆（搜尋名字可以看全部）</div>` : ''; })()}
       ${(r.status==='已取消' && r.rebookAt && !rebookSentAt(r) && !rebookedAs(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">🤖 他如果沒有重新預約，系統會在 ${rebookStamp(r.rebookAt)} 自動傳 LINE 協助改約，你不用動手</div>`:''}
@@ -4351,8 +4390,8 @@ function renderList(){
   const toHelp = [], helped = [], rebooked = [], autos = [];
   // autos：系統隔天會自動傳，或他已經重新登記、等確認 → 都不用動手
   // 系統已經通知過他（逾時等）的也歸這裡；同一位客戶重複取消的只顯示最新一筆，搜尋時才全部列出
-  const isOld = r=> !q && r.status==='已取消' && others.some(x=>x!==r && x.status==='已取消' && Number(x.createdAt)>Number(r.createdAt) && samePerson(x,r));
-  others.filter(r=>!isOld(r)).forEach(r=>{ const n = rebookedAs(r); (n && n.status!=='待確認' ? rebooked : n ? autos : rebookSentAt(r) ? helped : (r.rebookAt || cancelWhy(r)) ? autos : toHelp).push(r); });
+  const isOld = r=> !q && r.status==='已取消' && !isLatePaid(r) && others.some(x=>x!==r && x.status==='已取消' && Number(x.createdAt)>Number(r.createdAt) && samePerson(x,r));
+  others.filter(r=>!isOld(r)).forEach(r=>{ const n = rebookedAs(r); (isLatePaid(r) ? toHelp : n && n.status!=='待確認' ? rebooked : n ? autos : rebookSentAt(r) ? helped : (r.rebookAt || cancelWhy(r)) ? autos : toHelp).push(r); });
   const othersN = toHelp.length + autos.length + helped.length;
   const showOthers = othersN || (q && rebooked.length);
   const doneList = list.filter(r=>r.status==='已完成').sort(desc);
@@ -4384,8 +4423,8 @@ function kbJump(key){
 }
 document.getElementById('searchInput')?.addEventListener('input', ()=>{ renderList(); jumpToCodeHit(); });
 /* 搜尋框輸入完整的預約代碼 → 自動捲到那張卡片、框起來（在「已取消」區也會自動展開） */
-function jumpToCodeHit(){
-  const q=(document.getElementById('searchInput').value||'').replace(/🔑|代碼|[\s:：]/g,'').toUpperCase();
+function jumpToCodeHit(code){
+  const q=(code||document.getElementById('searchInput').value||'').replace(/🔑|代碼|[\s:：]/g,'').toUpperCase();
   if(q.length<3) return;
   const hit=[...document.querySelectorAll('#listContainer .rec-card')].find(el=>el.dataset.code===q);
   if(!hit) return;
@@ -4689,7 +4728,7 @@ function openRebookHelp(id){
 }
 /* 這筆為什麼取消、系統有沒有通知過客戶（看備註裡系統寫的紀錄）。回傳空字串＝你或客戶自己取消的 */
 function cancelWhy(r){
-  if(r.status!=='已取消') return '';
+  if(r.status!=='已取消' || isLatePaid(r)) return '';
   const o = String(r.other||'');
   if(/分鐘內沒有回報匯款，系統自動取消/.test(o)) return '⌛ 他沒有在期限內回報匯款。系統已經傳 LINE 告訴他，也附上重新預約的連結';
   if(/沒有傳預約代碼到官方LINE，系統自動取消/.test(o)) return '⌛ 他沒有在期限內把代碼傳到官方 LINE。系統已經寄 Email 告訴他';
