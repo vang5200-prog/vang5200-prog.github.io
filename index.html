@@ -2245,7 +2245,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-20-199';
+const SITE_VERSION = 'v2026-12-20-200';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4112,12 +4112,15 @@ function fmtDt(dt){ const d=new Date(dt); return isNaN(d)?dt:d.toLocaleString('z
    後台：儀表板
 ============================================================ */
 /* 所有月份的已確認金額：上面幾張只算本月，會跟預約清單的「已確認 N」對不起來，所以另外列（2026-12-20 笑笑問過） */
+/* 金額卡片的人數只算有收費的，免費的另外寫一行（2026-12-20 笑笑要求） */
+const isPaidRec = r=>Number(r.price)>0;
 function confirmedAllCard(nt){
-  const all=records.filter(r=>r.status==='已確認'); if(!all.length) return '';
-  const total=a=>a.reduce((n,r)=>n+Number(r.price||0),0), fin=all.filter(isToFinish).length, free=all.filter(r=>!(Number(r.price)>0)).length;
+  const conf=records.filter(r=>r.status==='已確認'); if(!conf.length) return '';
+  const all=conf.filter(isPaidRec), free=conf.length-all.length;
+  const total=a=>a.reduce((n,r)=>n+Number(r.price),0), fin=all.filter(isToFinish).length;
   const by={}; all.forEach(r=>{ const k=/^\d{4}-\d{2}/.test(r.datetime||'')?r.datetime.slice(0,7):'9999'; (by[k]=by[k]||[]).push(r); });
-  const months=Object.keys(by).sort().map(k=>`${k==='9999'?'日期不明':k.slice(0,4)+' 年 '+Number(k.slice(5))+' 月'}：${nt(total(by[k]))}（${by[k].length} 筆）`).join('<br>');
-  return `<div class="stat-card" style="grid-column:1/-1;"><div class="num">${nt(total(all))}</div><div class="lab">💰 所有月份已確認的金額（共 ${all.length} 筆：還沒諮詢 ${all.length-fin} 筆、待完成 ${fin} 筆${free?'；其中 '+free+' 筆免費':''}）<br>${months}</div></div>`;
+  const months=Object.keys(by).sort().map(k=>`<br>${k==='9999'?'日期不明':k.slice(0,4)+' 年 '+Number(k.slice(5))+' 月'}：${nt(total(by[k]))}（收費 ${by[k].length} 人）`).join('');
+  return `<div class="stat-card" style="grid-column:1/-1;"><div class="num">${nt(total(all))}</div><div class="lab">💰 所有月份已確認的金額（收費 ${all.length} 人：還沒諮詢 ${all.length-fin} 人、待完成 ${fin} 人）${months}${free?`<br><span style="color:#B5AFA3;">🎁 另外有免費 ${free} 人，沒有算在上面</span>`:''}</div></div>`;
 }
 /* 網站需要的後端版本：線上的比這個舊，儀表板就提醒笑笑部署（每次改 Code.gs 一起改，rt.mjs check 會檢查） */
 const NEED_BACKEND = '後端-2026-12-20-10';
@@ -4160,17 +4163,17 @@ function renderDashboard(){
   const sum=st=>mon.filter(r=>r.status===st).reduce((a,r)=>a+Number(r.price||0),0);
   const got=sum('已完成'), will=sum('已確認'), wait=sum('待確認');
   const nt=n=>'NT$'+n.toLocaleString();
-  const cnt=st=>mon.filter(r=>r.status===st).length;
+  const cnt=st=>mon.filter(r=>r.status===st && isPaidRec(r)).length;
   document.getElementById('statGrid').innerHTML =
     `<div class="stat-card gold" style="grid-column:1/-1;"><div class="num">${nt(got+will+wait)}</div><div class="lab">本月預估營收（已完成＋已確認＋待確認；取消、爽約不算）</div></div>`+
-    `<div class="stat-card"><div class="num">${nt(got)}</div><div class="lab">✅ 本月已完成諮詢（${cnt('已完成')} 筆）</div></div>`+
-    `<div class="stat-card"><div class="num">${nt(will)}</div><div class="lab">💰 本月已入帳、還沒結案（已確認 ${cnt('已確認')} 筆）</div></div>`+
-    `<div class="stat-card"><div class="num">${nt(wait)}</div><div class="lab">⏳ 本月還沒入帳（待確認 ${cnt('待確認')} 筆）</div></div>`+
+    `<div class="stat-card"><div class="num">${nt(got)}</div><div class="lab">✅ 本月已完成諮詢（收費 ${cnt('已完成')} 人）</div></div>`+
+    `<div class="stat-card"><div class="num">${nt(will)}</div><div class="lab">💰 本月已入帳、還沒結案（已確認、收費 ${cnt('已確認')} 人）</div></div>`+
+    `<div class="stat-card"><div class="num">${nt(wait)}</div><div class="lab">⏳ 本月還沒入帳（待確認、收費 ${cnt('待確認')} 人）</div></div>`+
     (()=>{ const prev=records.filter(r=>ymOf(r)===ym-1 && ['已完成','已確認','待確認'].includes(r.status));
       const pv=prev.reduce((x,r)=>x+Number(r.price||0),0), cur=got+will+wait, diff=cur-pv;
       const pct = pv>0 ? Math.round(Math.abs(diff)/pv*100)+'%' : '';
       const cmp = diff===0 ? '和本月一樣' : ('本月比上月 '+(diff>0?'<b style="color:#4C7A2E;">▲ 多 ':'<b style="color:#B0524A;">▼ 少 ')+nt(Math.abs(diff))+(pct?'（'+pct+'）':'')+'</b>');
-      return `<div class="stat-card"><div class="num">${nt(pv)}</div><div class="lab">📊 上個月營收（${prev.length} 筆）<br>${cmp}</div></div>`; })()+confirmedAllCard(nt);
+      return `<div class="stat-card"><div class="num">${nt(pv)}</div><div class="lab">📊 上個月營收（收費 ${prev.filter(isPaidRec).length} 人）<br>${cmp}</div></div>`; })()+confirmedAllCard(nt);
   // 要處理的事：待確認 → 諮詢時間已過還沒結案（附報告書／桌布進度）→ 今天的預約
   const todayStr=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
   const item=(r,tags,btn)=>`<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 0; border-bottom:1px dashed #F0E8D8; font-size:15.5px;">
