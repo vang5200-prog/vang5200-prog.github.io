@@ -882,6 +882,7 @@ function getLinkParam(name){
       <div style="font-size:14.5px; color:var(--soft-pink); margin-bottom:4px;">你的預約代碼</div>
       <div id="lineReminderCode" style="font-size:24px; font-weight:900; letter-spacing:3px; color:var(--gold-text);"></div>
       <button class="btn btn-outline" style="margin:10px 0 0; width:auto; padding:7px 16px; font-size:15px;" onclick="copyBookingCode(document.getElementById('lineReminderCode').textContent)">📋 一鍵複製代碼</button>
+      <div id="lineReminderDeadline"></div>
     </div>
     <a class="btn" id="lineReminderBtn" href="#" target="_blank" rel="noopener" style="margin:0; width:100%; animation: pulseBig 1.1s infinite;">💬 立即加入官方 LINE 好友 →</a>
   </div>
@@ -2244,7 +2245,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-20-197';
+const SITE_VERSION = 'v2026-12-20-198';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3282,7 +3283,13 @@ function daySlotState(dateStr, selSvc, data){
   return { slots, duration, dayFull, quotaFull, quotaLeft, fixedStart };
 }
 /* 候補說明：點「可候補」的時段、確認內容、預約完成頁都用這一段 */
-function payLimitText(){ const n = Number(availability.payDeadlineMin ?? 10); return n>0 ? `請在收到後 ${n} 分鐘內完成匯款` : '請依通知完成匯款'; }
+/* 登記完成畫面和彈窗的紅色期限提醒，跟預約代碼放在一起（2026-12-20：原本藏在說明文字裡，客戶沒注意到就逾時了） */
+function payDeadlineBox(codeMin){
+  const n = Number(availability.payDeadlineMin ?? 10), c = Number(codeMin)||0;
+  if(!(n>0) && !(c>0)) return '';
+  const steps = [(c>0?`<b>${c} 分鐘內</b>`:'')+'把預約代碼傳到官方 LINE', '收到匯款資訊後，'+(n>0?`<b>${n} 分鐘內</b>`:'')+'完成匯款', '匯款後，回覆帳號<b>「後5碼」或匯款截圖</b>'];
+  return `<div class="pay-deadline" style="background:#FFF1F0; border:2px solid #D93025; border-radius:12px; padding:12px 14px; margin:12px 0 0; text-align:left; font-size:16.5px; line-height:1.8; color:#B3261E;"><div style="font-size:18px; font-weight:900;">⏰ 超過時間會自動取消</div>${steps.map((s,i)=>`<div>${i+1}. ${s}</div>`).join('')}</div>`;
+}
 /* 候補什麼時候會收到通知（跟 Code.gs 的 WAIT_QUIET_FROM／TO 一致） */
 const WAIT_WHEN = ['前面的客戶一釋出時段，系統就會馬上傳訊息給你。','通知時間是每天早上 9 點到晚上 10 點；晚上 10 點以後才輪到，會在隔天早上 9 點通知。'];
 function waitReadyText(){ const n = Number(availability.payDeadlineMin ?? 10); return n>0 ? `收到通知後，要在 ${n} 分鐘內完成匯款。請先打開 LINE 通知、準備好匯款方式，才不會來不及。` : ''; }
@@ -3670,10 +3677,10 @@ function showConfirm(rec, isDuplicate, isPlanChanged, alreadyLinked){
     titleText = '✓ 已收到預約申請';
     introText = '請先加官方LINE好友並傳送下方預約代碼，我會回覆匯款資訊；完成匯款後，這個時段才會正式保留給你。<br>若同一時段有多人登記，將以完成匯款的先後順序為準 🌙<br>【註:❤️善的力量則不需匯款，請加官方LINE好友並傳送下方預約代碼。】';
     if(waitlistOn){
-      const lim = rec._codeMin>0 ? `請在 <b>${rec._codeMin} 分鐘內</b>` : '請';
+      const lim = rec._wait>0 && rec._codeMin>0 ? `請在 <b>${rec._codeMin} 分鐘內</b>` : '請';
       introText = rec._wait>0
         ? `${lim}加官方LINE好友並傳送下方代碼，候補才會成立，輪到你時系統也才通知得到你 🌙`
-        : `${lim}加官方LINE好友並傳送下方預約代碼，系統會回覆金額和匯款資訊，${payLimitText()}，這個時段才會正式保留給你；逾時會釋出給候補的客戶 🌙<br>【註:❤️善的力量則不需匯款，請加官方LINE好友並傳送下方預約代碼。】`;
+        : `${lim}加官方LINE好友並傳送下方預約代碼，系統會回覆金額和匯款資訊。完成匯款後，這個時段才會正式保留給你 🌙<br>【註:❤️善的力量則不需匯款，請加官方LINE好友並傳送下方預約代碼。】`;
       if(rec._wait>0) titleText = '⏳ 已收到候補登記';
     }
     if(rec.campaignId){
@@ -3684,6 +3691,8 @@ function showConfirm(rec, isDuplicate, isPlanChanged, alreadyLinked){
   const ocWelcome = rec.oldClient ? `<div style="background:#FFF8E8; border:1.5px solid var(--gold-border); border-radius:12px; padding:12px 14px; margin:10px 0; font-size:16.5px; line-height:1.8; color:var(--brown);">🏷️ <b>${esc(rec._ocName||rec.name||'')} 歡迎回來！</b>預約系統全面升級，老客戶回歸享專屬 9 折優惠，下方費用已幫你算好 💛</div>` : '';
   const waiting = rec._wait>0 && !rec.campaignId;
   const waitBox = waiting ? `<div style="background:#EAF3EA; border:1.5px solid #C9DFC9; border-radius:12px; padding:14px 16px; margin:12px 0; text-align:left; font-size:16.5px; line-height:1.85; color:#55694F;"><b style="font-size:19px;">⏳ 你是候補第 ${rec._wait} 位</b><br>• 前面的客戶沒有如期匯款，系統會依順序用官方 LINE 優先通知你，並附上金額和匯款資訊。<br>• 🔔 <b>什麼時候會通知你：</b>${WAIT_WHEN.join('')}<br>${waitReadyText()?`• ⏰ <b>${waitReadyText()}</b><br>`:''}• 輪到你之前，請先不用匯款。<br>• 前面的客戶如果完成付款，也會用 LINE 告訴你。</div>` : '';
+  const recSvc = services.find(x=>x.id===rec.serviceId) || services.find(x=>x.id===svcIdOfName(rec.serviceName));
+  const dlBox = (waitlistOn && !waiting && !rec.campaignId && !isDuplicate && !alreadyLinked && Number(rec.price)>0 && !(recSvc && recSvc.isCharity)) ? payDeadlineBox(rec._codeMin) : '';
   box.innerHTML = `
     <h2 style="padding:0; margin-bottom:6px;">${titleText}</h2>${ocWelcome}
     <p style="padding:0; color:var(--soft-pink); font-size:17px; line-height:1.8;">${introText}</p>${waitBox}
@@ -3696,7 +3705,7 @@ function showConfirm(rec, isDuplicate, isPlanChanged, alreadyLinked){
     <div style="background:#FFF8E8; border:1.5px dashed var(--gold-border); border-radius:12px; padding:16px; margin:16px 0; text-align:center;">
       <div style="font-size:16px; color:var(--soft-pink); margin-bottom:6px;">你的預約代碼</div>
       <div style="font-size:28px; font-weight:900; letter-spacing:4px; color:var(--gold-text);">${esc(rec.code)}</div>
-      <div style="font-size:16px; color:#A67C2E; margin-top:8px; line-height:1.7;">${(rec.campaignId && !alreadyLinked)?'加官方LINE好友後，請把這組代碼傳過去，<b>傳了才算預約成功</b>。':waiting?'加官方LINE好友後，請把這組代碼傳過去，<b>才收得到候補通知</b>。':'加官方LINE好友後，請把這組代碼傳過去，我會立刻協助你完成預約！'}</div>
+      <div style="font-size:16px; color:#A67C2E; margin-top:8px; line-height:1.7;">${(rec.campaignId && !alreadyLinked)?'加官方LINE好友後，請把這組代碼傳過去，<b>傳了才算預約成功</b>。':waiting?'加官方LINE好友後，請把這組代碼傳過去，<b>才收得到候補通知</b>。':'加官方LINE好友後，請把這組代碼傳過去，我會立刻協助你完成預約！'}</div>${dlBox}
       <button class="btn btn-outline" style="margin:10px 0 0; width:auto; padding:8px 18px; font-size:16.5px;" onclick="copyBookingCode('${esc(rec.code)}')">📋 複製代碼</button>
     </div>
     <a class="btn" href="${esc(lineLink)}" target="_blank" rel="noopener" style="margin:0; width:100%;">${rec.campaignId?'💬 加入官方 LINE，傳送代碼完成預約 →':waiting?'💬 加入官方 LINE，傳送代碼完成候補 →':'💬 加入官方 LINE，完成付款與預約 →'}</a>
@@ -3705,12 +3714,13 @@ function showConfirm(rec, isDuplicate, isPlanChanged, alreadyLinked){
   `;
   // 已經加過LINE好友、核對過代碼的情況（例如換方案已確認），就不用再跳出「加LINE」提醒彈窗
   if(!alreadyLinked){
-    showLineReminderModal(rec.code, waiting);
+    showLineReminderModal(rec.code, waiting, dlBox);
   }
 }
 /* 預約完成後，跳出比頁面內按鈕更顯眼的「加LINE好友」提醒彈窗，
    因為發現很多客戶送出預約後忘記加官方LINE、也忘記回傳代碼 */
-function showLineReminderModal(code, waiting){
+function showLineReminderModal(code, waiting, dlBox){
+  document.getElementById('lineReminderDeadline').innerHTML = dlBox || '';
   document.getElementById('lineReminderText').textContent = waiting
     ? '候補還沒完成唷，一定要加官方LINE好友並傳送你的預約代碼，輪到你時系統才通知得到你 🙏'
     : '預約還沒完成唷，一定要加官方LINE好友並傳送你的預約代碼，這筆預約才會正式成立，我才會收到通知幫你安排 🙏';
@@ -4287,6 +4297,8 @@ function renderList(){
       ${r.status==='已確認'?(()=>{ const t=new Date(r.datetime); const past=!isNaN(t)&&t.getTime()<=Date.now();
         return past ? `<div class="rec-note" style="background:#FFF4E5; color:#9A5B00;">🕘 諮詢時間已過，還沒結案（做完報告書後，記得按下面「結案」）</div>` : `<div class="rec-note">⏳ 還沒諮詢</div>`; })():''}
       ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?(()=>{ const n=rebookedAs(r); return n ? `<div class="rec-note" style="background:#EEF7E8; color:#4C7A2E;">${n.status==='待確認'?'⏳ 他已經重新預約，還沒確認':'🎉 改約成功'}：${fmtDt(n.datetime)}（🔑 ${esc(n.code)}）</div>` : ''; })():''}
+      ${(!rebookedAs(r) && cancelWhy(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">${cancelWhy(r)}，你不用動手</div>`:''}
+      ${(()=>{ const k=r.status==='已取消'?records.filter(x=>x.status==='已取消' && samePerson(x,r)):[]; return k.length>1 && !k.some(x=>Number(x.createdAt)>Number(r.createdAt)) ? `<div class="rec-note">📌 這位客戶一共取消 ${k.length} 筆，清單只顯示最新這筆（搜尋名字可以看全部）</div>` : ''; })()}
       ${(r.status==='已取消' && r.rebookAt && !rebookSentAt(r) && !rebookedAs(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">🤖 他如果沒有重新預約，系統會在 ${rebookStamp(r.rebookAt)} 自動傳 LINE 協助改約，你不用動手</div>`:''}
       <div class="rec-actions">
         ${r.status==='待確認'?`<button class="primary" onclick="quickStatus('${r.id}','已確認')">確認預約</button>`:''}
@@ -4315,7 +4327,7 @@ function renderList(){
         ${r.status==='已確認'&&!r.campaignId?`<button onclick="copyBookingSuccess('${r.id}')">📋 複製預約成功訊息</button>`:''}
         ${r.campaignId?`<button onclick="copyCampaignSuccess('${r.id}')" style="background:#FFF3D6; border-color:#E5C14D; color:#7a5a00;">📋 複製免費名額成功訊息（含注意事項）</button>`:''}
         ${(r.campaignId && r.email && !r.lineUserId)?`<button onclick="emailCampaignSuccess('${r.id}')" style="background:#FFF3D6; border-color:#E5C14D; color:#7a5a00;">✉️ 用 Email 寄出預約成功訊息</button>`:''}
-        ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?(()=>{ const t=rebookSentAt(r); return t ? `<button onclick="openRebookHelp('${r.id}')" style="background:#4C7A2E; border-color:#4C7A2E; color:#fff;">✅ 已協助改約（${esc(t)}）</button>` : `<button onclick="openRebookHelp('${r.id}')" style="background:#EEF7E8; border-color:#9CC27E; color:#4C7A2E;">💬 協助改約</button>`; })():''}
+        ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?(()=>{ const t=rebookSentAt(r); return t ? `<button onclick="openRebookHelp('${r.id}')" style="background:#4C7A2E; border-color:#4C7A2E; color:#fff;">✅ 已協助改約（${esc(t)}）</button>` : `<button onclick="openRebookHelp('${r.id}')"${cancelWhy(r)?'':' style="background:#EEF7E8; border-color:#9CC27E; color:#4C7A2E;"'}>💬 協助改約</button>`; })():''}
         ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?`<button onclick="copyRebook('${r.id}')">📋 複製重新預約訊息</button>`:''}
         <button onclick="openForm('${r.id}')">編輯</button>
         ${r.status!=='已取消'?`<button onclick="quickStatus('${r.id}','已取消')">取消</button>`:''}
@@ -4338,7 +4350,9 @@ function renderList(){
   // 已經重新預約並確認的：改約成功，清單不顯示（2026-12-20 笑笑決定）；資料還在試算表，搜尋姓名或代碼才會出現
   const toHelp = [], helped = [], rebooked = [], autos = [];
   // autos：系統隔天會自動傳，或他已經重新登記、等確認 → 都不用動手
-  others.forEach(r=>{ const n = rebookedAs(r); (n && n.status!=='待確認' ? rebooked : n || (r.rebookAt && !rebookSentAt(r)) ? autos : rebookSentAt(r) ? helped : toHelp).push(r); });
+  // 系統已經通知過他（逾時等）的也歸這裡；同一位客戶重複取消的只顯示最新一筆，搜尋時才全部列出
+  const isOld = r=> !q && r.status==='已取消' && others.some(x=>x!==r && x.status==='已取消' && Number(x.createdAt)>Number(r.createdAt) && samePerson(x,r));
+  others.filter(r=>!isOld(r)).forEach(r=>{ const n = rebookedAs(r); (n && n.status!=='待確認' ? rebooked : n ? autos : rebookSentAt(r) ? helped : (r.rebookAt || cancelWhy(r)) ? autos : toHelp).push(r); });
   const othersN = toHelp.length + autos.length + helped.length;
   const showOthers = othersN || (q && rebooked.length);
   const doneList = list.filter(r=>r.status==='已完成').sort(desc);
@@ -4352,7 +4366,7 @@ function renderList(){
   c.innerHTML = `<div class="kb-jump">${cols.map(k=>`<button type="button" onclick="kbJump('${k.key}')" style="color:${k.color};">${k.title} ${k.items.length}</button>`).join('')}${showOthers?`<button type="button" onclick="kbJump('other')" style="color:#8A8273;">⚪ 取消／爽約 ${othersN}</button>`:''}${doneList.length?`<button type="button" onclick="kbJump('done')" style="color:#5B6B8A;">✅ 已完成 ${doneList.length}</button>`:''}</div>
     <div class="kb-swipe">👉 左右滑動，或點上面的按鈕，可以看其他欄</div>
     <div class="kb">${cols.map(k=>`<div class="kb-col" id="kb_${k.key}"><div class="kb-head" style="color:${k.color};"><span>${k.title}${k.key==='pending'&&k.items.some(isAwaitPay)?`<span style="font-size:13px; font-weight:800; color:#B0306A; margin-left:6px;">（其中 ${k.items.filter(isAwaitPay).length} 筆💸待付款）</span>`:''}</span><span class="kb-n">${k.items.length}</span></div>${k.items.length ? k.items.map(colCard).join('') : '<div class="kb-empty">目前沒有</div>'}</div>`).join('')}</div>
-    ${showOthers?`<details class="kb-other" id="kb_other" ${(wasOpen || (st && !['待確認','已確認','已完成'].includes(st)))?'open':''}><summary>⚪ 已取消／臨時取消／無故爽約（${othersN}）　點我展開</summary><div style="margin-top:10px;">${toHelp.map(card).join('')}${autos.length?`<div id="kb_autos" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#55694F;">🤖 不用你動手（${autos.length}）　系統會自動傳，或他已經重新登記</div>${autos.map(card).join('')}`:''}${helped.length?`<div id="kb_helped" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#4C7A2E;">✅ 已協助改約（${helped.length}）</div>${helped.map(card).join('')}`:''}${(q&&rebooked.length)?`<details id="kb_rebooked" open style="margin-top:18px; padding-top:12px; border-top:1.5px dashed #C9DFC9;"><summary style="color:#4C7A2E;">🎉 改約成功（${rebooked.length}）　不用處理，點我查看</summary><div style="margin-top:10px;">${rebooked.map(card).join('')}</div></details>`:''}</div></details>`:''}
+    ${showOthers?`<details class="kb-other" id="kb_other" ${(wasOpen || (st && !['待確認','已確認','已完成'].includes(st)))?'open':''}><summary>⚪ 已取消／臨時取消／無故爽約（${othersN}）　點我展開</summary><div style="margin-top:10px;">${toHelp.length?`<div id="kb_tohelp" style="margin:4px 0 10px; font-size:15.5px; font-weight:800; color:#9A5B00;">🙋 你或客戶取消的（${toHelp.length}）　想挽回再按「協助改約」，不按也沒關係</div>`:''}${toHelp.map(card).join('')}${autos.length?`<div id="kb_autos" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#55694F;">🤖 不用你動手（${autos.length}）　系統已經通知他，或他已經重新登記</div>${autos.map(card).join('')}`:''}${helped.length?`<div id="kb_helped" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#4C7A2E;">✅ 已協助改約（${helped.length}）</div>${helped.map(card).join('')}`:''}${(q&&rebooked.length)?`<details id="kb_rebooked" open style="margin-top:18px; padding-top:12px; border-top:1.5px dashed #C9DFC9;"><summary style="color:#4C7A2E;">🎉 改約成功（${rebooked.length}）　不用處理，點我查看</summary><div style="margin-top:10px;">${rebooked.map(card).join('')}</div></details>`:''}</div></details>`:''}
     ${doneList.length?`<details class="kb-other" id="kb_done" ${(doneOpen || st==='已完成')?'open':''}><summary style="color:#5B6B8A;">✅ 已完成（${doneList.length}）　點我展開</summary><div style="margin-top:10px;">${doneList.map(card).join('')}</div></details>`:''}`;
   const newKb = c.querySelector('.kb'); if(newKb && keepX) newKb.scrollLeft = keepX;
 }
@@ -4672,6 +4686,21 @@ function openRebookHelp(id){
   document.getElementById('rebookText').value=rebookHelpText(r, !t.uid);
   document.getElementById('rebookNo').onclick=()=>box.remove();
   document.getElementById('rebookGo').onclick=()=>sendRebookHelp(r, t);
+}
+/* 這筆為什麼取消、系統有沒有通知過客戶（看備註裡系統寫的紀錄）。回傳空字串＝你或客戶自己取消的 */
+function cancelWhy(r){
+  if(r.status!=='已取消') return '';
+  const o = String(r.other||'');
+  if(/分鐘內沒有回報匯款，系統自動取消/.test(o)) return '⌛ 他沒有在期限內回報匯款。系統已經傳 LINE 告訴他，也附上重新預約的連結';
+  if(/沒有傳預約代碼到官方LINE，系統自動取消/.test(o)) return '⌛ 他沒有在期限內把代碼傳到官方 LINE。系統已經寄 Email 告訴他';
+  if(/候補的時段已經由其他客戶確認，系統自動取消/.test(o)) return '⏳ 他候補的時段由別人約走了，系統已經取消候補並通知他';
+  if(/客戶改約其他時段，候補自動取消/.test(o)) return '📆 他改約了其他時段，原本的候補自動取消';
+  return '';
+}
+/* 同一位客戶（Email 或 LINE 相同）取消好幾筆時，只留最新登記的那一筆，舊的不重複顯示 */
+function samePerson(a, b){
+  const em = x=>String(x.email||'').trim().toLowerCase();
+  return !!((em(a) && em(a)===em(b)) || (a.lineUserId && a.lineUserId===b.lineUserId));
 }
 async function sendRebookHelp(r, t){
   const go=document.getElementById('rebookGo'), text=document.getElementById('rebookText').value.trim();
