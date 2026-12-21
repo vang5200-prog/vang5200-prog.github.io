@@ -2245,7 +2245,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-21-203';
+const SITE_VERSION = 'v2026-12-21-204';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4123,7 +4123,7 @@ function confirmedAllCard(nt){
   return `<div class="stat-card" style="grid-column:1/-1;"><div class="num">${nt(total(all))}</div><div class="lab">💰 所有月份已確認的金額（收費 ${all.length} 人：還沒諮詢 ${all.length-fin} 人、待完成 ${fin} 人）${months}${free?`<br><span style="color:#B5AFA3;">🎁 另外有免費 ${free} 人，沒有算在上面</span>`:''}</div></div>`;
 }
 /* 網站需要的後端版本：線上的比這個舊，儀表板就提醒笑笑部署（每次改 Code.gs 一起改，rt.mjs check 會檢查） */
-const NEED_BACKEND = '後端-2026-12-21-2';
+const NEED_BACKEND = '後端-2026-12-21-3';
 let backendVer = '', backendAt = 0;
 /* LINE 免費訊息額度（後端每 10 分鐘查一次）：customer＝讀心分析、admin＝預約通知小幫手，{limit,used}；limit 0＝不限量 */
 let lineQuota = null;
@@ -6391,7 +6391,7 @@ async function sendPaymentInfoToCustomer(id){
     const res=await fetch(webhookUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
       body:JSON.stringify({type:'sendPaymentInfo',password:sessionStorage.getItem('rt_admin_pw')||'',code:r.code})});
     const j=await res.json();
-    if(j&&j.ok){ toast('已傳送應付金額給客戶'); await markPaySent(r); try{ renderDashboard(); }catch(e){} } // 記成「待付款」（雲端也記一筆，同步後不會消失）
+    if(j&&j.ok){ toast(j.lineFailed?'LINE 傳不出去（免費訊息用完了），已改寄 Email 給客戶；改寄的不計付款期限':'已傳送應付金額給客戶'); await markPaySent(r); try{ renderDashboard(); }catch(e){} } // 記成「待付款」（雲端也記一筆，同步後不會消失）
     else if(j&&j.error==='no_line') toast('這位客戶還沒綁定 LINE，請改用「複製核對訊息」自己貼給他');
     else if(j&&j.error==='no_fee') toast('這筆費用是 0，不需要傳金額');
     else toast('傳送失敗：'+((j&&j.error)||'請稍後再試'));
