@@ -462,6 +462,9 @@ p {
 .dp-day.dp-today{ border-color:var(--gold-border); }
 .dp-day.dp-selected{ background:linear-gradient(135deg,#C6A85A,#E5C97A); color:#2C2C2C; border-color:var(--gold-border); }
 .dp-day.dp-disabled{ background:#F0EDE6; color:#C7C2B6; border-color:#E8E4D9; cursor:not-allowed; }
+/* 後台月曆：灰色（過去／不開放）也能點，用來看那天的名單 */
+#blkCal .dp-day.dp-disabled{ cursor:pointer; }
+#blkCal .dp-day.dp-disabled.dp-selected{ background:linear-gradient(135deg,#C6A85A,#E5C97A); color:#2C2C2C; border-color:var(--gold-border); }
 .dp-day.dp-full{ background:#FBEDE9; color:#B9786C; border-color:#F0DAD5; line-height:1.15; }
 .dp-day.dp-full small{ display:block; font-size:11px; font-weight:700; white-space:nowrap; }
 .dp-legend{ font-size:16px; color:#999; margin-top:10px; padding-top:8px; border-top:1px dashed #EADFC8; }
@@ -2275,7 +2278,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-22-222';
+const SITE_VERSION = 'v2026-12-22-223';
 /* 量主分頁列高度，讓設定頁的小分頁剛好貼在它下面 */
 (function(){ const set=()=>{ const n=document.getElementById('adminNav'); if(n && n.offsetHeight) document.documentElement.style.setProperty('--adminNavH', n.offsetHeight+'px'); };
   window.addEventListener('resize', set); window.addEventListener('load', set); document.addEventListener('DOMContentLoaded', set); setTimeout(set, 1500); })();
@@ -6782,8 +6785,8 @@ function blkNav(d){
   blkM += d; if(blkM>11){ blkM=0; blkY++; } if(blkM<0){ blkM=11; blkY--; }
   blkRenderCal();
 }
-function blkBookingsOn(dateStr){
-  return records.filter(r=>(r.datetime||'').slice(0,10)===dateStr && (r.status==='已確認'||r.status==='待確認'));
+function blkBookingsOn(dateStr, withDone){
+  return records.filter(r=>(r.datetime||'').slice(0,10)===dateStr && (r.status==='已確認'||r.status==='待確認'||(withDone && r.status==='已完成')));
 }
 function blkRenderCal(){
   const box = document.getElementById('blkCal'); if(!box) return;
@@ -6800,12 +6803,12 @@ function blkRenderCal(){
     const wd = new Date(ds+'T00:00:00').getDay();
     const past = ds < todayStr, closed = !availability.days.includes(wd);
     const blocked = availability.blockedDates.includes(ds);
-    const hasBook = blkBookingsOn(ds).length>0;
+    const hasBook = blkBookingsOn(ds, true).length>0;
     const hasQuota = dayQuotaList().some(q=>q.date===ds);
     const cls = ['dp-day']; if(past||closed) cls.push('dp-disabled'); if(blocked) cls.push('dp-blocked'); if(hasQuota) cls.push('dp-quota'); if(hasBook) cls.push('dp-hasbook'); if(ds===blkDate) cls.push('dp-selected'); if(ds===todayStr) cls.push('dp-today');
-    html += `<span class="dp-cell"><button type="button" class="${cls.join(' ')}" ${(past||closed)?'disabled':''} onclick="blkPick('${ds}')">${day}</button></span>`;
+    html += `<span class="dp-cell"><button type="button" class="${cls.join(' ')}" onclick="blkPick('${ds}')">${day}</button></span>`;
   }
-  box.innerHTML = html + `</div><div class="dp-legend"><span style="color:#B0463A; font-weight:700;">紅色</span>＝整天封鎖　<span style="color:#C9A84C; font-weight:700;">●</span>＝當天有預約　<span style="color:#6E9B74; font-weight:700;">綠框</span>＝有限定名額　灰色＝已過去或當天不開放</div>`;
+  box.innerHTML = html + `</div><div class="dp-legend"><span style="color:#B0463A; font-weight:700;">紅色</span>＝整天封鎖　<span style="color:#C9A84C; font-weight:700;">●</span>＝當天有預約　<span style="color:#6E9B74; font-weight:700;">綠框</span>＝有限定名額　灰色＝已過去或當天不開放（點了可看名單）</div>`;
 }
 let blkListOpen = false; // 「已有 N 筆預約」名單平常收起來，點了才展開
 function blkPick(ds){ if(ds!==blkDate) blkListOpen = false; blkDate = ds; blkRenderCal(); blkRenderSlots(); }
@@ -6815,6 +6818,17 @@ function blkRenderSlots(){
   const ds = blkDate, d = new Date(ds+'T00:00:00');
   const w = ['日','一','二','三','四','五','六'][d.getDay()];
   const dayBlocked = availability.blockedDates.includes(ds);
+  // 已經過去或不開放的日子：不能封鎖或排時段，只列出那天誰約了（含已完成），名單直接展開
+  const pastDay = ds < toLocalDateStr(new Date()), closedDay = !availability.days.includes(d.getDay());
+  if(pastDay || closedDay){
+    const bk = blkBookingsOn(ds, true); blkListOpen = true;
+    panel.innerHTML = `<div style="border:1.5px solid #EADFC8; border-radius:14px; padding:14px; background:#FFFDF8;">
+      <b style="font-size:17px;">${d.getMonth()+1}/${d.getDate()}（週${w}）</b>
+      <p style="font-size:14px; color:#999; margin:6px 0;">${pastDay?'這天已經過去':'這天平常不開放預約'}，只能看名單。</p>
+      ${bk.length ? blkDayBookList(bk) : '<p style="font-size:14.5px; color:#999; margin:6px 0;">這天沒有預約</p>'}
+    </div>`;
+    return;
+  }
   const books = blkBookingsOn(ds);
   const dur = blkDuration(), interval = availability.slotInterval||30, buf = availability.bufferMinutes ?? 15;
   const openStart = availability.startHour*60, openEnd = availability.endHour*60;
