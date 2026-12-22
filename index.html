@@ -567,6 +567,8 @@ body.admin-mode #adminView{ display:block; }
 
 .modal-overlay{ position:fixed; inset:0; background:rgba(44,44,44,0.4); display:none; align-items:center; justify-content:center; z-index:100; padding:16px; }
 .modal-overlay.open{ display:flex; }
+details.kb-other .hint-o{ display:none; } details.kb-other[open] > summary .hint-o{ display:inline; } details.kb-other[open] > summary .hint-c{ display:none; }
+.kb-fold{ display:block; width:100%; margin:14px 0 4px; padding:10px; border-radius:12px; border:1.5px solid #E6DCC8; background:#FBF6EC; color:var(--brown); font-size:15.5px; font-weight:700; cursor:pointer; }
 #fourRulesGo:disabled{ opacity:0.4; filter:grayscale(1); cursor:not-allowed; box-shadow:none; }
 .modal{ background:#fff; border-radius:16px; width:100%; max-width:520px; max-height:86vh; overflow-y:auto; padding:22px; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
 /* 手機（iPhone）捲動順暢：視窗打開時鎖住背後的網頁不跟著動；自動長高的輸入框不要自己再捲動（會吃掉手指滑動）；報告卡片手機上不畫陰影，減少重繪 */
@@ -2259,7 +2261,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-22-210';
+const SITE_VERSION = 'v2026-12-22-211';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3778,12 +3780,16 @@ function downloadIcs(id){
 /* ============================================================
    後台：Tab 切換
 ============================================================ */
+function foldKb(id){ const d=document.getElementById(id); if(!d) return; d.open=false; d.scrollIntoView({behavior:'smooth',block:'start'}); }
 function switchAdminTab(tab){
   document.querySelectorAll('.admin-section').forEach(s=>s.classList.remove('active'));
   document.getElementById('tab-'+tab).classList.add('active');
   document.querySelectorAll('#adminNav button').forEach(b=>b.classList.toggle('active', b.dataset.tab===tab));
   if(tab==='dashboard') renderDashboard();
-  if(tab==='list') renderList();
+  if(tab==='list'){ // 回到預約清單時，「已取消」「已完成」一律先收起來（2026-12-22 笑笑要求）
+    ['kb_other','kb_done'].forEach(id=>{ const d=document.getElementById(id); if(d) d.open=false; });
+    renderList();
+  }
   if(tab==='leads') renderLeads();
   if(tab==='settings') renderSettings();
 }
@@ -4470,8 +4476,8 @@ function renderList(){
   c.innerHTML = `<div class="kb-jump">${cols.map(k=>`<button type="button" onclick="kbJump('${k.key}')" style="color:${k.color};">${k.title} ${k.items.length}</button>`).join('')}${showOthers?`<button type="button" onclick="kbJump('other')" style="color:#8A8273;">⚪ 取消／爽約 ${othersN}</button>`:''}${doneList.length?`<button type="button" onclick="kbJump('done')" style="color:#5B6B8A;">✅ 已完成 ${doneList.length}</button>`:''}</div>
     <div class="kb-swipe">👉 左右滑動，或點上面的按鈕，可以看其他欄</div>
     <div class="kb">${cols.map(k=>`<div class="kb-col" id="kb_${k.key}"><div class="kb-head" style="color:${k.color};"><span>${k.title}${k.key==='pending'&&k.items.some(isAwaitPay)?`<span style="font-size:13px; font-weight:800; color:#B0306A; margin-left:6px;">（其中 ${k.items.filter(isAwaitPay).length} 筆💸待付款）</span>`:''}</span><span class="kb-n">${k.items.length}</span></div>${k.items.length ? k.items.map(colCard).join('') : '<div class="kb-empty">目前沒有</div>'}</div>`).join('')}</div>
-    ${showOthers?`<details class="kb-other" id="kb_other" ${(wasOpen || (st && !['待確認','已確認','已完成'].includes(st)))?'open':''}><summary>⚪ 已取消／臨時取消／無故爽約（${othersN}）　點我展開</summary><div style="margin-top:10px;">${toHelp.length?`<div id="kb_tohelp" style="margin:4px 0 10px; font-size:15.5px; font-weight:800; color:#9A5B00;">🙋 你或客戶取消的（${toHelp.length}）　想挽回再按「協助改約」，不按也沒關係</div>`:''}${toHelp.map(card).join('')}${autos.length?`<div id="kb_autos" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#55694F;">🤖 不用你動手（${autos.length}）　系統已經通知他，或他已經重新登記</div>${autos.map(card).join('')}`:''}${helped.length?`<div id="kb_helped" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#4C7A2E;">✅ 已協助改約（${helped.length}）</div>${helped.map(card).join('')}`:''}${(q&&rebooked.length)?`<details id="kb_rebooked" open style="margin-top:18px; padding-top:12px; border-top:1.5px dashed #C9DFC9;"><summary style="color:#4C7A2E;">🎉 改約成功（${rebooked.length}）　不用處理，點我查看</summary><div style="margin-top:10px;">${rebooked.map(card).join('')}</div></details>`:''}</div></details>`:''}
-    ${doneList.length?`<details class="kb-other" id="kb_done" ${(doneOpen || st==='已完成')?'open':''}><summary style="color:#5B6B8A;">✅ 已完成（${doneList.length}）　點我展開</summary><div style="margin-top:10px;">${doneList.map(card).join('')}</div></details>`:''}`;
+    ${showOthers?`<details class="kb-other" id="kb_other" ${(wasOpen || (st && !['待確認','已確認','已完成'].includes(st)))?'open':''}><summary>⚪ 已取消／臨時取消／無故爽約（${othersN}）　<span class="hint-c">點我展開</span><span class="hint-o">點我收起</span></summary><div style="margin-top:10px;">${toHelp.length?`<div id="kb_tohelp" style="margin:4px 0 10px; font-size:15.5px; font-weight:800; color:#9A5B00;">🙋 你或客戶取消的（${toHelp.length}）　想挽回再按「協助改約」，不按也沒關係</div>`:''}${toHelp.map(card).join('')}${autos.length?`<div id="kb_autos" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#55694F;">🤖 不用你動手（${autos.length}）　系統已經通知他，或他已經重新登記</div>${autos.map(card).join('')}`:''}${helped.length?`<div id="kb_helped" style="margin:18px 0 10px; padding-top:12px; border-top:1.5px dashed #C9DFC9; font-size:15.5px; font-weight:800; color:#4C7A2E;">✅ 已協助改約（${helped.length}）</div>${helped.map(card).join('')}`:''}${(q&&rebooked.length)?`<details id="kb_rebooked" open style="margin-top:18px; padding-top:12px; border-top:1.5px dashed #C9DFC9;"><summary style="color:#4C7A2E;">🎉 改約成功（${rebooked.length}）　不用處理，點我查看</summary><div style="margin-top:10px;">${rebooked.map(card).join('')}</div></details>`:''}<button type="button" class="kb-fold" onclick="foldKb('kb_other')">▲ 收起已取消</button></div></details>`:''}
+    ${doneList.length?`<details class="kb-other" id="kb_done" ${(doneOpen || st==='已完成')?'open':''}><summary style="color:#5B6B8A;">✅ 已完成（${doneList.length}）　<span class="hint-c">點我展開</span><span class="hint-o">點我收起</span></summary><div style="margin-top:10px;">${doneList.map(card).join('')}<button type="button" class="kb-fold" onclick="foldKb('kb_done')">▲ 收起已完成</button></div></details>`:''}`;
   const newKb = c.querySelector('.kb'); if(newKb && keepX) newKb.scrollLeft = keepX;
 }
 /* 頁面開著沒動時，諮詢時間一過就自動從「已確認」移到「待完成」 */
