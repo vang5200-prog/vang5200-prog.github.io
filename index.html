@@ -567,6 +567,7 @@ body.admin-mode #adminView{ display:block; }
 
 .modal-overlay{ position:fixed; inset:0; background:rgba(44,44,44,0.4); display:none; align-items:center; justify-content:center; z-index:100; padding:16px; }
 .modal-overlay.open{ display:flex; }
+#fourRulesGo:disabled{ opacity:0.4; filter:grayscale(1); cursor:not-allowed; box-shadow:none; }
 .modal{ background:#fff; border-radius:16px; width:100%; max-width:520px; max-height:86vh; overflow-y:auto; padding:22px; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
 /* 手機（iPhone）捲動順暢：視窗打開時鎖住背後的網頁不跟著動；自動長高的輸入框不要自己再捲動（會吃掉手指滑動）；報告卡片手機上不畫陰影，減少重繪 */
 body.modal-lock{ overflow:hidden; }
@@ -871,6 +872,19 @@ function getLinkParam(name){
     <div class="modal-head"><h3 style="margin:0; font-size:18px;">🔗 手動綁定 LINE</h3><button onclick="closeBindLine()" style="border:none; background:none; font-size:22px; cursor:pointer;">✕</button></div>
     <div id="bindLineHint" style="font-size:14.5px; color:#999; line-height:1.7; margin-bottom:10px;"></div>
     <div id="bindLineList" style="font-size:15px;"></div>
+  </div>
+</div>
+<!-- 四不問原則：預約送出前一定要看完並勾選（2026-12-22 笑笑要求）；文字跟 Code.gs 的 FOUR_RULES_TEXT_ 一起改 -->
+<div class="modal-overlay" id="fourRulesOverlay">
+  <div class="modal" style="max-width:480px;">
+    <h3 style="margin:0 0 12px; font-size:19px; color:var(--brown); text-align:center;">能量訊息解讀｜四不問原則</h3>
+    <div style="font-size:15.5px; line-height:1.8; color:#4A4038;"><p style="margin:0 0 10px;">預約時，請先閱讀以下原則，確保每一次訊息解讀都有明確的目的。</p><div style="font-weight:900; color:var(--brown); font-size:16.5px; margin:16px 0 6px;">1｜存疑而不問</div><p style="margin:0 0 10px;">不接受以已知答案的問題來測試解讀準確度，例如明明知道答案，卻故意隱瞞，藉此驗證我是否真的知道。</p><p style="margin:0 0 10px;">我提供的是針對你已知的問題，協助釐清現況、找出可能的原因，並提供後續行動方向作為參考，而不是猜答案來證明能力。</p><div style="font-weight:900; color:var(--brown); font-size:16.5px; margin:16px 0 6px;">2｜無疑而不問</div><p style="margin:0 0 10px;">不知道自己該問什麼，與心中有疑慮卻不知道如何表達，是兩回事。</p><p style="margin:0 0 10px;">如果你目前沒有任何想釐清的問題，也沒有需要解決的困擾，不需要勉強預約。省下這筆解讀費用，拿去捐款做善事也很好。</p><div style="font-weight:900; color:var(--brown); font-size:16.5px; margin:16px 0 6px;">3｜無關而不問</div><p style="margin:0 0 10px;">不知道如何下題目，可以協助引導；但不代表可以漫無目的、問東問西，或反覆以不同方式詢問同一件事。</p><p style="margin:0 0 10px;">解讀的重點是你自己，以及與你有直接關聯的事情，不是拿來窺探他人的隱私，或逐一打聽親朋好友的生活。</p><div style="background:#FBF6EC; border-radius:10px; padding:8px 12px; margin:0 0 10px;">✅ 可以問：家人生病後，我該如何面對及協助照顧？<br>❌ 不可以問：家人會不會死？</div><p style="margin:0 0 10px;">親友的事情並非完全不能問，重點在於問題是否回到你自身，以及你能夠掌握的選擇與行動。</p><div style="font-weight:900; color:var(--brown); font-size:16.5px; margin:16px 0 6px;">4｜健康生死而不問</div><p style="margin:0 0 10px;">涉及本人或他人的疾病診斷、病情預測、生死、是否就醫、是否開刀等醫療決策，不以訊息解讀代替醫療判斷。</p><div style="background:#FBF6EC; border-radius:10px; padding:8px 12px; margin:0 0 10px;">❌ 不回答：家人的病會不會好？他會不會死？<br>✅ 可以問：面對自己的健康困擾，我該如何調整心態、安排生活，以及面對接下來的選擇？</div><p style="margin:0 0 10px;">健康相關問題僅限於本人自身的面對方式與生活選擇，不替他人判斷病情，也不提供醫療決策建議。</p><div style="font-weight:900; color:var(--brown); font-size:16.5px; margin:16px 0 6px;">最後提醒</div><p style="margin:0 0 10px;">訊息解讀不是為了滿足好奇心、測試能力，或反覆尋求自己想聽的答案。</p><p style="margin:0 0 10px;">請帶著真正想釐清的問題而來。我重視的是問題本身，以及每一次解讀能為你帶來的理解與參考。</p></div>
+    <label style="display:flex; gap:10px; align-items:flex-start; background:#FFF8E8; border:1.5px solid var(--gold-border); border-radius:12px; padding:12px; margin:14px 0; cursor:pointer; font-size:16px; font-weight:700; color:var(--brown);">
+      <input type="checkbox" id="fourRulesChk" onchange="document.getElementById('fourRulesGo').disabled=!this.checked" style="width:22px; height:22px; flex:none; margin-top:2px;">
+      <span>已閱讀並了解四不問原則</span>
+    </label>
+    <button class="btn" id="fourRulesGo" disabled onclick="fourRulesAgree()">繼續預約</button>
+    <button class="btn btn-outline" style="margin-top:8px;" onclick="fourRulesClose()">回去修改問題</button>
   </div>
 </div>
 <div class="modal-overlay" id="lineReminderModalOverlay">
@@ -2245,7 +2259,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-22-208';
+const SITE_VERSION = 'v2026-12-22-209';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -3436,7 +3450,24 @@ async function reviewBooking(){
     courseInterest: leadOn && !!(document.getElementById('pf_lead')||{}).checked
   };
   if(svc && svc.isCampaign){ pendingBooking.other = ('📷 IG帳號：@' + String((document.getElementById('pf_ig')||{}).value||'').trim().replace(/^@+/,'') + '\n' + (pendingBooking.other?pendingBooking.other+'\n':'') + '✅ 已同意免費活動條款（影片商用／諮詢後寫感謝回饋）'); pendingBooking.campaignId = svc.id; pendingBooking.promoCode = promoCode; pendingBooking.lineUid = window.__lineUid || ''; }
-  showBookingReview(pendingBooking);
+  if(fourRulesOk){ pendingBooking.rulesAgreed = true; showBookingReview(pendingBooking); return; }
+  // 第一次按下一步：先看四不問原則，勾選後才到確認畫面
+  document.getElementById('fourRulesChk').checked = false;
+  document.getElementById('fourRulesGo').disabled = true;
+  document.getElementById('fourRulesOverlay').classList.add('open');
+  const m = document.querySelector('#fourRulesOverlay .modal'); if(m) m.scrollTop = 0;
+}
+/* 四不問原則：這次打開網頁勾過一次就不再問（回上一步改資料再送也不用重勾） */
+let fourRulesOk = false;
+function fourRulesAgree(){
+  if(!document.getElementById('fourRulesChk').checked) return;
+  fourRulesOk = true;
+  document.getElementById('fourRulesOverlay').classList.remove('open');
+  if(pendingBooking){ pendingBooking.rulesAgreed = true; showBookingReview(pendingBooking); }
+}
+function fourRulesClose(){
+  document.getElementById('fourRulesOverlay').classList.remove('open');
+  const q = document.getElementById('pf_question'); if(q){ q.scrollIntoView({behavior:'smooth', block:'center'}); q.focus(); }
 }
 function showBookingReview(b){
   document.getElementById('bookingFormBox').style.display='none';
@@ -4123,7 +4154,7 @@ function confirmedAllCard(nt){
   return `<div class="stat-card" style="grid-column:1/-1;"><div class="num">${nt(total(all))}</div><div class="lab">💰 所有月份已確認的金額（收費 ${all.length} 人：還沒諮詢 ${all.length-fin} 人、待完成 ${fin} 人）${months}${free?`<br><span style="color:#B5AFA3;">🎁 另外有免費 ${free} 人，沒有算在上面</span>`:''}</div></div>`;
 }
 /* 網站需要的後端版本：線上的比這個舊，儀表板就提醒笑笑部署（每次改 Code.gs 一起改，rt.mjs check 會檢查） */
-const NEED_BACKEND = '後端-2026-12-22-4';
+const NEED_BACKEND = '後端-2026-12-22-5';
 let backendVer = '', backendAt = 0;
 /* LINE 免費訊息額度（後端每 10 分鐘查一次）：customer＝讀心分析、admin＝預約通知小幫手，{limit,used}；limit 0＝不限量 */
 let lineQuota = null;
