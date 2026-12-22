@@ -487,10 +487,17 @@ body.admin-mode #clientView{ display:none; }
 #adminView{ display:none; }
 body.admin-mode #adminView{ display:block; }
 
-.admin-topbar{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:16px 20px; background:#fff; border-bottom:1px solid #EADFC8; position:sticky; top:0; z-index:20; }
+.admin-topbar{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:16px 20px; background:#fff; border-bottom:1px solid #EADFC8; }
 .admin-brand{ font-weight:900; font-size:17px; color:var(--brown); display:flex; align-items:center; gap:8px; }
 .admin-brand .dot{ width:9px; height:9px; border-radius:50%; background:linear-gradient(135deg,var(--gold-1),var(--gold-2)); }
-.admin-nav{ display:flex; gap:4px; padding:10px 16px; overflow-x:auto; background:#fff; border-bottom:1px solid #EADFC8; }
+.admin-nav{ display:flex; gap:4px; padding:10px 16px; overflow-x:auto; background:#fff; border-bottom:1px solid #EADFC8; position:sticky; top:0; z-index:20; box-shadow:0 2px 8px rgba(60,40,10,.06); }
+/* 後台：分頁列固定在上方，跳到某一筆時不要被它蓋住 */
+#settingsSubNav{ position:static; box-shadow:none; }
+html:has(body.admin-mode){ scroll-padding-top:72px; }
+/* 後台「回到最上面」按鈕：往下捲一段才出現 */
+#adminTopBtn{ position:fixed; right:18px; bottom:24px; z-index:60; width:52px; height:52px; border-radius:50%; border:1.5px solid var(--gold-border); background:#fff; color:var(--gold-text); font-size:13px; font-weight:800; line-height:1.15; box-shadow:0 4px 14px rgba(60,40,10,.18); cursor:pointer; font-family:inherit; display:none; }
+body.admin-mode #adminTopBtn.show{ display:block; }
+@media (max-width:430px){ #adminTopBtn{ right:12px; bottom:18px; width:48px; height:48px; } }
 .admin-nav button{ padding:8px 14px; border-radius:999px; font-size:15.5px; font-weight:700; color:var(--muted); background:none; border:none; white-space:nowrap; cursor:pointer; font-family:inherit; }
 .admin-nav button.active{ background:var(--ink); color:#fff; }
 .admin-nav button.nav-sync{ border:1.5px solid var(--gold-border); color:var(--gold-text); margin-left:2px; }
@@ -940,6 +947,8 @@ function getLinkParam(name){
     <!-- 同步按鈕固定放在分頁列「最右邊」：以後新增分頁，請加在這一行的上面 -->
     <button type="button" id="navSyncBtn" class="nav-sync" onclick="syncRecordsFromCloud()">🔄 同步</button>
   </div>
+
+  <button type="button" id="adminTopBtn" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="回到最上面">▲<br>最上面</button>
 
   <div class="admin-main container" style="max-width:720px; padding-left:16px; padding-right:16px;">
 
@@ -2261,7 +2270,10 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-22-211';
+const SITE_VERSION = 'v2026-12-22-212';
+/* 後台：往下捲超過一個畫面高度才顯示「回到最上面」 */
+(function(){ let t=0; const upd=()=>{ t=0; const b=document.getElementById('adminTopBtn'); if(b) b.classList.toggle('show', window.pageYOffset > Math.max(500, window.innerHeight*0.8)); };
+  window.addEventListener('scroll', ()=>{ if(!t) t=requestAnimationFrame(upd); }, {passive:true}); })();
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
