@@ -59,7 +59,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:8px;border-bottom:1px so
 .gallery{display:flex;gap:10px;overflow-x:auto}.gallery .thumb{min-width:110px}
 .custom-row{border:1px solid var(--line);border-radius:11px;padding:10px;margin:8px 0;background:#fcfaf8}
 .hidden{display:none!important}
-.syncdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-left:6px;vertical-align:middle;background:#9AAE9B}.syncdot.hide{display:none}.syncdot.warn,.syncdot.busy{background:#E0A94F}.syncdot.err{background:#A65D59}
+.syncdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px;vertical-align:middle;background:#22B04B;box-shadow:0 0 0 2px rgba(34,176,75,.22)}.syncdot.hide{display:none}.syncdot.warn,.syncdot.busy{background:#E0A94F;box-shadow:0 0 0 2px rgba(224,169,79,.25)}.syncdot.err{background:#D9443B;box-shadow:0 0 0 2px rgba(217,68,59,.22)}
 .modal{position:fixed;inset:0;background:#37352fb8;display:none;align-items:center;justify-content:center;padding:20px;z-index:30}.modal.open{display:flex}.modal img{max-width:95vw;max-height:85vh;background:#fff;border-radius:12px}.close{position:absolute;right:16px;top:16px;border:0;border-radius:50%;width:38px;height:38px;background:#fff;font-size:22px}
 @media(min-width:700px){.grid{grid-template-columns:repeat(3,1fr)}.app{padding:25px}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}}
 @media(max-width:420px){.app{padding:13px 11px 40px}.toolbar{align-items:flex-start}.toolbar .primary,.toolbar .btn{padding:8px 10px}.module{min-height:100px}.symbol-box{min-width:135px;width:135px}}
@@ -1921,7 +1921,9 @@ window.addEventListener('online',()=>{syncTick()});
 /* ---- 首頁的設定卡片 ---- */
 function syncCardHtml(){
  return `<div class="card" style="margin-top:15px">
-  <h3>☁️ 跨裝置自動同步</h3>
+ <details id="syncDetails"${backendOn()?'':' open'}>
+  <summary style="cursor:pointer;font-weight:700;font-size:1.05rem">☁️ 跨裝置自動同步（點一下展開／收起）</summary>
+  <div style="margin-top:10px">
   <p class="muted">電腦改的資料，手機打開會自動拿到最新版，不用再手動匯出、匯入。</p>
   <div class="field"><label>後端網址</label><input id="syncUrl" type="url" placeholder="https://reiki-tool-sync.你的帳號.workers.dev" value="${esc(SYNC.url)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
   <div class="field"><label>同步密碼</label><input id="syncToken" type="password" placeholder="${SYNC.token?'（已設定，不顯示；要換再輸入）':'輸入你設定的同步密碼'}" autocomplete="off"></div>
@@ -1929,6 +1931,8 @@ function syncCardHtml(){
   <p id="syncstat" class="muted" style="margin:8px 0 0;font-weight:700">${esc(syncStatusText())}</p>
   <p id="syncMsg" class="muted" style="margin:4px 0 0"></p>
   <div class="row" style="margin-top:8px"><button class="ghost" id="syncDl">下載最近一份被取代的資料</button>${backendOn()?'<button class="ghost" id="syncOff">停用同步</button>':''}</div>
+  </div>
+ </details>
  </div>`;
 }
 function bindSyncUI(){
