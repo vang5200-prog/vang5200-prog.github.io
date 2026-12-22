@@ -492,7 +492,9 @@ body.admin-mode #adminView{ display:block; }
 .admin-brand .dot{ width:9px; height:9px; border-radius:50%; background:linear-gradient(135deg,var(--gold-1),var(--gold-2)); }
 .admin-nav{ display:flex; gap:4px; padding:10px 16px; overflow-x:auto; background:#fff; border-bottom:1px solid #EADFC8; position:sticky; top:0; z-index:20; box-shadow:0 2px 8px rgba(60,40,10,.06); }
 /* 後台：分頁列固定在上方，跳到某一筆時不要被它蓋住 */
-#settingsSubNav{ position:static; box-shadow:none; }
+/* 設定頁的小分頁也固定，排在主分頁列下面（--adminNavH 由程式量主分頁列高度） */
+#settingsSubNav{ position:sticky; top:var(--adminNavH,58px); z-index:19; box-shadow:0 2px 6px rgba(60,40,10,.05); }
+html:has(#tab-settings.active){ scroll-padding-top:calc(var(--adminNavH,58px) + 72px); }
 html:has(body.admin-mode){ scroll-padding-top:72px; }
 /* 後台「回到最上面」按鈕：往下捲一段才出現 */
 #adminTopBtn{ position:fixed; right:18px; bottom:24px; z-index:60; width:52px; height:52px; border-radius:50%; border:1.5px solid var(--gold-border); background:#fff; color:var(--gold-text); font-size:13px; font-weight:800; line-height:1.15; box-shadow:0 4px 14px rgba(60,40,10,.18); cursor:pointer; font-family:inherit; display:none; }
@@ -2273,7 +2275,10 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-22-216';
+const SITE_VERSION = 'v2026-12-22-217';
+/* 量主分頁列高度，讓設定頁的小分頁剛好貼在它下面 */
+(function(){ const set=()=>{ const n=document.getElementById('adminNav'); if(n && n.offsetHeight) document.documentElement.style.setProperty('--adminNavH', n.offsetHeight+'px'); };
+  window.addEventListener('resize', set); window.addEventListener('load', set); document.addEventListener('DOMContentLoaded', set); setTimeout(set, 1500); })();
 /* 後台：往下捲超過一個畫面高度才顯示「回到最上面」 */
 (function(){ let t=0; const upd=()=>{ t=0; const b=document.getElementById('adminTopBtn'); if(b) b.classList.toggle('show', window.pageYOffset > Math.max(500, window.innerHeight*0.8)); };
   window.addEventListener('scroll', ()=>{ if(!t) t=requestAnimationFrame(upd); }, {passive:true}); })();
@@ -3806,7 +3811,7 @@ function switchAdminTab(tab){
     renderList();
   }
   if(tab==='leads') renderLeads();
-  if(tab==='settings') renderSettings();
+  if(tab==='settings'){ renderSettings(); const n=document.getElementById('adminNav'); if(n && n.offsetHeight) document.documentElement.style.setProperty('--adminNavH', n.offsetHeight+'px'); }
 }
 function switchSettingsSubTab(tab){
   document.querySelectorAll('.settings-subsection').forEach(s=>s.style.display='none');
