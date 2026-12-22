@@ -497,6 +497,8 @@ html:has(body.admin-mode){ scroll-padding-top:72px; }
 /* 後台「回到最上面」按鈕：往下捲一段才出現 */
 #adminTopBtn{ position:fixed; right:18px; bottom:24px; z-index:60; width:52px; height:52px; border-radius:50%; border:1.5px solid var(--gold-border); background:#fff; color:var(--gold-text); font-size:13px; font-weight:800; line-height:1.15; box-shadow:0 4px 14px rgba(60,40,10,.18); cursor:pointer; font-family:inherit; display:none; }
 body.admin-mode #adminTopBtn.show{ display:block; }
+#adminBackBtn{ position:fixed; left:16px; bottom:24px; z-index:60; display:none; padding:12px 18px; border-radius:999px; border:none; background:var(--ink); color:#fff; font-size:15.5px; font-weight:800; box-shadow:0 4px 14px rgba(0,0,0,.22); cursor:pointer; font-family:inherit; }
+body:not(.admin-mode) #adminBackBtn{ display:none !important; }
 @media (max-width:430px){ #adminTopBtn{ right:12px; bottom:18px; width:48px; height:48px; } }
 .admin-nav button{ padding:8px 14px; border-radius:999px; font-size:15.5px; font-weight:700; color:var(--muted); background:none; border:none; white-space:nowrap; cursor:pointer; font-family:inherit; }
 .admin-nav button.active{ background:var(--ink); color:#fff; }
@@ -948,6 +950,7 @@ function getLinkParam(name){
     <button type="button" id="navSyncBtn" class="nav-sync" onclick="syncRecordsFromCloud()">🔄 同步</button>
   </div>
 
+  <button type="button" id="adminBackBtn"></button>
   <button type="button" id="adminTopBtn" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="回到最上面">▲<br>最上面</button>
 
   <div class="admin-main container" style="max-width:720px; padding-left:16px; padding-right:16px;">
@@ -2270,7 +2273,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-22-215';
+const SITE_VERSION = 'v2026-12-22-216';
 /* 後台：往下捲超過一個畫面高度才顯示「回到最上面」 */
 (function(){ let t=0; const upd=()=>{ t=0; const b=document.getElementById('adminTopBtn'); if(b) b.classList.toggle('show', window.pageYOffset > Math.max(500, window.innerHeight*0.8)); };
   window.addEventListener('scroll', ()=>{ if(!t) t=requestAnimationFrame(upd); }, {passive:true}); })();
@@ -4148,9 +4151,15 @@ async function deleteOldClient(email){
   try{ const r=await ocCall({type:'deleteOldClient', email}); if(r&&r.ok){ toast('已刪除'); loadOldClients(); } else toast('刪除失敗'); }catch(e){ toast('刪除失敗，請檢查網路'); }
 }
 document.getElementById('adminNav').addEventListener('click', e=>{
-  const b=e.target.closest('button[data-tab]'); if(b) switchAdminTab(b.dataset.tab);
+  const b=e.target.closest('button[data-tab]'); if(b){ setAdminBack(null); switchAdminTab(b.dataset.tab); }
 });
 
+function setAdminBack(back){
+  const el=document.getElementById('adminBackBtn'); if(!el) return;
+  if(!back){ el.style.display='none'; el.onclick=null; return; }
+  el.textContent='← '+back.label; el.style.display='block';
+  el.onclick=()=>{ setAdminBack(null); (typeof back.fn==='function') ? back.fn() : new Function(back.fn)(); };
+}
 function toast(msg){
   const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show');
   clearTimeout(window._tt); window._tt=setTimeout(()=>t.classList.remove('show'),2200);
@@ -4208,8 +4217,10 @@ async function doneLatePaid(id, btn){
   r.other=other; saveRecords(records); renderList(); renderDashboard(); toast('✅ 已從待辦拿掉');
 }
 /* 儀表板「去處理」：到預約清單、清掉篩選，直接捲到那張卡片 */
-function goBooking(code){
+/* 跳去看某筆預約；back＝{label, fn}：左下角顯示「← 回到…」按鈕，按了回原本的畫面 */
+function goBooking(code, back){
   switchAdminTab('list');
+  setAdminBack(back || null);
   const s=document.getElementById('searchInput');
   s.value=''; document.getElementById('filterStatus').value=''; document.getElementById('filterService').value='';
   renderList();
@@ -4240,7 +4251,7 @@ function renderDashboard(){
   const todayStr=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
   const item=(r,tags,btn)=>`<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:9px 0; border-bottom:1px dashed #F0E8D8; font-size:15.5px;">
       <div><b>${esc(r.name)}</b> · ${esc((r.serviceName||'').split(' - ')[0])}<div style="font-size:14px; color:#999;">${fmtDt(r.datetime)}</div><div style="font-size:13.5px; margin-top:3px; color:#9A5B00;">${tags}</div></div>
-      <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px; flex:none;">${statusBadge(r)}${btn?`<button type="button" onclick="goBooking('${esc(r.code)}')" style="padding:8px 14px; border-radius:999px; border:0; background:#4C7A2E; color:#fff; font-size:14.5px; font-weight:800; white-space:nowrap;">去處理 →</button>`:''}${btn==='late'?`<button type="button" onclick="doneLatePaid('${r.id}',this)" style="padding:7px 12px; border-radius:999px; border:1px solid #DDD; background:#fff; font-size:14px; white-space:nowrap;">✔ 處理好了</button>`:''}</div></div>`;
+      <div style="display:flex; flex-direction:column; align-items:flex-end; gap:6px; flex:none;">${statusBadge(r)}${btn?`<button type="button" onclick="goBooking('${esc(r.code)}',{label:'回到儀表板',fn:'switchAdminTab(&quot;dashboard&quot;)'})" style="padding:8px 14px; border-radius:999px; border:0; background:#4C7A2E; color:#fff; font-size:14.5px; font-weight:800; white-space:nowrap;">去處理 →</button>`:''}${btn==='late'?`<button type="button" onclick="doneLatePaid('${r.id}',this)" style="padding:7px 12px; border-radius:999px; border:1px solid #DDD; background:#fff; font-size:14px; white-space:nowrap;">✔ 處理好了</button>`:''}</div></div>`;
   const head=t=>`<div style="font-size:14.5px; font-weight:700; color:var(--brown); margin:14px 0 2px;">${t}</div>`;
   const pend=records.filter(r=>r.status==='待確認').sort((a,b)=>new Date(a.datetime)-new Date(b.datetime));
   const over=records.filter(isToFinish).sort((a,b)=>new Date(a.datetime)-new Date(b.datetime));
@@ -6789,7 +6800,8 @@ function blkRenderCal(){
   }
   box.innerHTML = html + `</div><div class="dp-legend"><span style="color:#B0463A; font-weight:700;">紅色</span>＝整天封鎖　<span style="color:#C9A84C; font-weight:700;">●</span>＝當天有預約　<span style="color:#6E9B74; font-weight:700;">綠框</span>＝有限定名額　灰色＝已過去或當天不開放</div>`;
 }
-function blkPick(ds){ blkDate = ds; blkRenderCal(); blkRenderSlots(); }
+let blkListOpen = false; // 「已有 N 筆預約」名單平常收起來，點了才展開
+function blkPick(ds){ if(ds!==blkDate) blkListOpen = false; blkDate = ds; blkRenderCal(); blkRenderSlots(); }
 function blkRenderSlots(){
   const panel = document.getElementById('blkDayPanel'); if(!panel) return;
   if(!blkDate){ panel.innerHTML = '<p style="font-size:14.5px; color:#999;">👆 先點上面日曆的日期</p>'; return; }
@@ -6836,23 +6848,34 @@ function blkRenderSlots(){
   }
   panel.innerHTML = `<div style="border:1.5px solid #EADFC8; border-radius:14px; padding:14px; background:#FFFDF8;">
     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
-      <b style="font-size:17px;">${d.getMonth()+1}/${d.getDate()}（週${w}）${books.length?`　<span style="font-size:14px; color:#A67C2E;">已有 ${books.length} 筆預約</span>`:''}</b>
+      <b style="font-size:17px;">${d.getMonth()+1}/${d.getDate()}（週${w}）${books.length?`　<button type="button" onclick="blkListOpen=!blkListOpen; blkRenderSlots()" style="font-size:14px; color:#A67C2E; font-weight:700; background:#FBF3E0; border:1.5px solid #E8D3A0; border-radius:999px; padding:3px 12px; cursor:pointer; font-family:inherit; vertical-align:middle;">已有 ${books.length} 筆預約 ${blkListOpen?'▴ 收起':'▾ 看名單'}</button>`:''}</b>
       <button class="btn btn-outline" style="margin:0; width:auto; padding:7px 14px; font-size:14.5px; ${dayBlocked?'':'border-color:#E3A99F; color:#B0463A;'}" onclick="blkToggleDay('${ds}')">${dayBlocked?'🔓 解除整天封鎖':'🚫 封鎖整天'}</button>
     </div>
-    ${dayBlocked?'<p style="font-size:14.5px; color:#B0463A; margin:6px 0;">這一天整天封鎖中，前台客戶看到整天不能預約。</p>'+blkDayBookList(books):`<div style="font-size:13.5px; color:#999; margin-bottom:8px;">時段長度以「${blkDuration()} 分鐘」計算。<b>點時段＝封鎖／再點＝解除</b>（前台客戶會看到被封鎖的顯示「額滿」）</div>
+    ${dayBlocked?'<p style="font-size:14.5px; color:#B0463A; margin:6px 0;">這一天整天封鎖中，前台客戶看到整天不能預約。</p>':`<div style="font-size:13.5px; color:#999; margin-bottom:8px;">時段長度以「${blkDuration()} 分鐘」計算。<b>點時段＝封鎖／再點＝解除</b>（前台客戶會看到被封鎖的顯示「額滿」）</div>
     <div class="slot-grid" style="display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px;">${cells || '<span style="color:#999;">這一天沒有可排的時段</span>'}</div>`}
+    ${blkDayBookList(books)}
     ${dayBlocked ? '' : blkQuotaHtml(ds, books)}
   </div>`;
 }
 /* 整天封鎖的日子：時段格子不顯示，改列出當天已經約好的客戶（照時間排，點一下跳到那筆預約） */
 function blkDayBookList(books){
-  if(!books.length) return '';
+  if(!books.length || !blkListOpen) return '';
   const rows = books.slice().sort((a,b)=>String(a.datetime||'').localeCompare(String(b.datetime||''))).map(r=>{
     const st = r.status==='已確認' ? '<span style="color:#4C7A2E;">已確認</span>' : '<span style="color:#A67C2E;">'+esc(r.status||'')+'</span>';
     const svc = String(r.serviceName||'').split('｜')[0];
-    return `<div onclick="goBooking('${esc(r.code||'')}')" style="display:flex; gap:10px; align-items:baseline; padding:8px 4px; border-bottom:1px dashed #F0E8D8; cursor:pointer; font-size:15px;"><b style="min-width:48px;">${esc(String(r.datetime||'').slice(11,16))}</b><span style="flex:1; min-width:0;"><b>${esc(r.name||'')}</b>　<span style="font-size:13.5px; color:#999;">${esc(svc)}</span></span><span style="font-size:13.5px; white-space:nowrap;">${st} ›</span></div>`;
+    const tag = r.campaignId ? '<span style="font-size:12.5px; font-weight:800; color:#B03A6E; background:#FCE4EF; border-radius:6px; padding:1px 7px; margin-left:4px; white-space:nowrap;">🎁 免費活動</span>'
+      : isCharityRec(r) ? '<span style="font-size:12.5px; font-weight:800; color:#B0463A; background:#FBE6E2; border-radius:6px; padding:1px 7px; margin-left:4px; white-space:nowrap;">❤️ 善的力量</span>' : '';
+    return `<div onclick="goBooking('${esc(r.code||'')}', {label:'回到 ${Number(String(r.datetime).slice(5,7))}/${Number(String(r.datetime).slice(8,10))}', fn:'blkBack(&quot;${esc(String(r.datetime||'').slice(0,10))}&quot;)'})" style="display:flex; gap:10px; align-items:baseline; padding:8px 4px; border-bottom:1px dashed #F0E8D8; cursor:pointer; font-size:15px;"><b style="min-width:48px;">${esc(String(r.datetime||'').slice(11,16))}</b><span style="flex:1; min-width:0;"><b>${esc(r.name||'')}</b>${tag}　<span style="font-size:13.5px; color:#999;">${esc(svc)}</span></span><span style="font-size:13.5px; white-space:nowrap;">${st} ›</span></div>`;
   }).join('');
-  return `<div style="margin-top:10px;"><b style="font-size:15.5px;">📋 這天的預約名單</b><span style="font-size:13px; color:#999;">（點一下看那筆預約）</span>${rows}</div>`;
+  return `<div style="margin-top:10px;"><b style="font-size:15.5px;">📋 這天的預約名單</b><span style="font-size:13px; color:#999;">（點一下看那筆預約，看完按左下角「← 回到」）</span>${rows}</div>`;
+}
+/* 從封鎖日名單跳去看預約後，回到同一天（名單維持展開） */
+function blkBack(ds){
+  switchAdminTab('settings'); switchSettingsSubTab('avail');
+  blkListOpen = true; blkDate = ds;
+  blkY = Number(ds.slice(0,4)); blkM = Number(ds.slice(5,7))-1;
+  blkRenderCal(); blkRenderSlots();
+  setTimeout(()=>{ const p=document.getElementById('blkDayPanel'); if(p) p.scrollIntoView({block:'start'}); }, 50);
 }
 /* 後台：這一天的「限定名額」設定區（選項目＋名額，滿了前台就顯示額滿） */
 function blkQuotaHtml(ds, books){
