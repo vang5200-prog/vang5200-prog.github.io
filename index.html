@@ -1658,7 +1658,7 @@ function cloudRead(payload){
    要等寫完再重抓，不然剛改好的狀態會被舊資料蓋回去。 */
 let cloudWriteSeq = 0, cloudWriting = 0, waitSyncTimer = null;
 const WAIT_AFFECTS = ['updateStatus','rejectBooking','deleteRecord','updateRecord','sendPaymentInfo','markPaySent'];
-const RECORD_WRITES = ['updateStatus','confirmBooking','rejectBooking','deleteRecord','updateRecord','addManualBooking','setWpDone','markPaySent','sendPaymentInfo','bindLine','campaignAssign','saveLead','deleteLead'];
+const RECORD_WRITES = ['charityRestore','updateStatus','confirmBooking','rejectBooking','deleteRecord','updateRecord','addManualBooking','setWpDone','markPaySent','sendPaymentInfo','bindLine','campaignAssign','saveLead','deleteLead'];
 (function(){
   const origFetch = window.fetch.bind(window);
   window.fetch = function(url, opt){
@@ -2259,7 +2259,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-22-209';
+const SITE_VERSION = 'v2026-12-22-210';
 (function(){
   function sync(){ document.body.classList.toggle('modal-lock', !!document.querySelector('.modal-overlay.open')); }
   function start(){
@@ -4154,7 +4154,7 @@ function confirmedAllCard(nt){
   return `<div class="stat-card" style="grid-column:1/-1;"><div class="num">${nt(total(all))}</div><div class="lab">💰 所有月份已確認的金額（收費 ${all.length} 人：還沒諮詢 ${all.length-fin} 人、待完成 ${fin} 人）${months}${free?`<br><span style="color:#B5AFA3;">🎁 另外有免費 ${free} 人，沒有算在上面</span>`:''}</div></div>`;
 }
 /* 網站需要的後端版本：線上的比這個舊，儀表板就提醒笑笑部署（每次改 Code.gs 一起改，rt.mjs check 會檢查） */
-const NEED_BACKEND = '後端-2026-12-22-5';
+const NEED_BACKEND = '後端-2026-12-22-6';
 let backendVer = '', backendAt = 0;
 /* LINE 免費訊息額度（後端每 10 分鐘查一次）：customer＝讀心分析、admin＝預約通知小幫手，{limit,used}；limit 0＝不限量 */
 let lineQuota = null;
@@ -4315,6 +4315,20 @@ function renderLeads(){
     </div>`; }).join('');
   box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;"><b style="font-size:17px;">共 ${leads.length} 位</b><button class="btn btn-outline" style="margin:0; width:auto; padding:9px 16px; font-size:15px;" onclick="copyLeadEmails()">📋 複製全部 Email</button></div>${rows}`;
 }
+/* 善的力量：你取消的那筆，按了就不算「取消後一年內不能再申請」（2026-12-22） */
+const CHARITY_RESTORE_MARK = '已恢復善的力量資格';
+const isCharityRec = r => services.some(s=>s.isCharity && (r.serviceName||'').indexOf(s.name)===0);
+function restoreCharity(id){
+  const r=records.find(x=>x.id===id); if(!r||!r.code) return;
+  if(!confirm('要恢復「'+(r.name||'客戶')+'」的善的力量資格嗎？\n\n恢復後，這次取消不算「取消後一年內不能再申請」，他可以再預約善的力量。\n（一年內「已經用過」名額的限制不受影響）')) return;
+  if(!webhookUrl){ toast('尚未設定雲端網址'); return; }
+  fetch(webhookUrl,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body:JSON.stringify({type:'charityRestore',password:sessionStorage.getItem('rt_admin_pw')||'',code:r.code})
+  }).then(x=>x.json()).then(d=>{
+    if(d&&d.ok){ r.other=d.other||((r.other?r.other+'\n':'')+CHARITY_RESTORE_MARK); saveRecords(records); try{ renderList(); }catch(e){} toast('已恢復善的力量資格 ✅'); }
+    else toast('沒有成功（請確認 Code.gs 已部署最新版）');
+  }).catch(()=>toast('沒有成功（網路問題），請再試一次'));
+}
 function toggleWpDone(id){
   const r=records.find(x=>x.id===id); if(!r) return;
   const nv = r.wpDone ? '' : '是';
@@ -4417,6 +4431,7 @@ function renderList(){
         ${r.campaignId?`<button onclick="copyCampaignSuccess('${r.id}')" style="background:#FFF3D6; border-color:#E5C14D; color:#7a5a00;">📋 複製免費名額成功訊息（含注意事項）</button>`:''}
         ${(r.campaignId && r.email && !r.lineUserId)?`<button onclick="emailCampaignSuccess('${r.id}')" style="background:#FFF3D6; border-color:#E5C14D; color:#7a5a00;">✉️ 用 Email 寄出預約成功訊息</button>`:''}
         ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?(()=>{ const t=rebookSentAt(r); return t ? `<button onclick="openRebookHelp('${r.id}')" style="background:#4C7A2E; border-color:#4C7A2E; color:#fff;">✅ 已協助改約（${esc(t)}）</button>` : `<button onclick="openRebookHelp('${r.id}')"${cancelWhy(r)?'':' style="background:#EEF7E8; border-color:#9CC27E; color:#4C7A2E;"'}>💬 協助改約</button>`; })():''}
+        ${(r.status==='已取消' && isCharityRec(r)) ? (String(r.other||'').includes(CHARITY_RESTORE_MARK) ? `<button disabled style="background:#EEF7E8; border-color:#9CC27E; color:#4C7A2E; opacity:1;">✅ 已恢復善的力量資格</button>` : `<button onclick="restoreCharity('${r.id}')" style="background:#FFF4F4; border-color:#E8B4B4; color:#A0463E;">❤️ 恢復善的力量資格</button>`) : ''}
         ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?`<button onclick="copyRebook('${r.id}')">📋 複製重新預約訊息</button>`:''}
         <button onclick="openForm('${r.id}')">編輯</button>
         ${r.status!=='已取消'?`<button onclick="quickStatus('${r.id}','已取消')">取消</button>`:''}
