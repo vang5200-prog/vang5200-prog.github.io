@@ -2270,7 +2270,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-22-212';
+const SITE_VERSION = 'v2026-12-22-213';
 /* 後台：往下捲超過一個畫面高度才顯示「回到最上面」 */
 (function(){ let t=0; const upd=()=>{ t=0; const b=document.getElementById('adminTopBtn'); if(b) b.classList.toggle('show', window.pageYOffset > Math.max(500, window.innerHeight*0.8)); };
   window.addEventListener('scroll', ()=>{ if(!t) t=requestAnimationFrame(upd); }, {passive:true}); })();
@@ -4181,8 +4181,9 @@ function lineQuotaState(){
   const q=lineQuota; if(!q) return null;
   const one=(x,name)=>{ if(!x || !x.limit) return null; const left=Math.max(0,x.limit-x.used); return {name,used:x.used,limit:x.limit,left}; };
   const c=one(q.customer,'讀心分析（給客戶）'), a=one(q.admin,'預約通知小幫手（通知你）');
-  const low=[c,a].filter(x=>x && x.left<=LINE_LOW);
-  return {c,a,low,fail:q.failCount||0,adminFail:q.adminFailCount||0,warn:low.length>0 || (q.failCount||0)>0 || (q.adminFailCount||0)>0};
+  // 只有「讀心分析」快用完才要笑笑處理；小幫手用完會自動改寄 Email，不用動手，只在灰字註明
+  const low=[c].filter(x=>x && x.left<=LINE_LOW);
+  return {c,a,low,fail:q.failCount||0,adminFail:q.adminFailCount||0,adminLow:!!(a && a.left<=LINE_LOW),warn:low.length>0 || (q.failCount||0)>0};
 }
 async function checkBackendVer(){
   if(!webhookUrl || backendVer>=NEED_BACKEND || Date.now()-backendAt<60000) return;
@@ -4260,12 +4261,12 @@ function renderDashboard(){
   if(needDeploy) html+=head('🔧 系統更新')+`<div style="padding:9px 0; border-bottom:1px dashed #F0E8D8; font-size:15.5px; line-height:1.7;"><b>後端程式要部署新版本</b><div style="font-size:14px; color:#9A5B00;">把 Claude 傳給你的「要貼到AppsScript的程式.txt」全選複製，貼到 Apps Script 取代全部、存檔，再按「部署 → 管理部署作業 → 編輯 → 新版本 → 部署」。<br>部署好，重新整理後這一項會自動消失。</div></div>`;
   if(lq && lq.warn){
     const lines=lq.low.map(x=>'<b>'+x.name+'</b>：剩 <b style="color:#B0524A;">'+x.left+'</b> 則（已用 '+x.used+'／'+x.limit+'）').join('<br>');
-    html+=head('📨 LINE 免費訊息快用完了')+`<div style="padding:9px 0; border-bottom:1px dashed #F0E8D8; font-size:15.5px; line-height:1.7;">${lines}${lq.fail?'<div style="color:#B0524A;">這個月已經有 <b>'+lq.fail+'</b> 則 LINE 傳不出去，系統已自動改寄 Email 給客戶。</div>':''}${lq.adminFail?'<div style="color:#B0524A;">這個月已經有 <b>'+lq.adminFail+'</b> 則給你的通知 LINE 傳不出去，已改寄到你的 Gmail，記得看信箱。</div>':''}<div style="font-size:14px; color:#9A5B00;">要回客人訊息時，請用 LINE 官方帳號 App 的聊天室直接打字（不扣額度）；後台的「傳訊息」「確認預約」「重傳金額」都會扣。每月 1 號重新計算。</div></div>`;
+    html+=head('📨 LINE 免費訊息快用完了')+`<div style="padding:9px 0; border-bottom:1px dashed #F0E8D8; font-size:15.5px; line-height:1.7;">${lines}${lq.fail?'<div style="color:#B0524A;">這個月已經有 <b>'+lq.fail+'</b> 則 LINE 傳不出去，系統已自動改寄 Email 給客戶。</div>':''}<div style="font-size:14px; color:#9A5B00;">讀心分析的額度：要回客人訊息時，請用 LINE 官方帳號 App 的聊天室直接打字（不扣額度）；後台的「傳訊息」「確認預約」「重傳金額」都會扣。每月 1 號重新計算。</div></div>`;
   }
   html = html || `<p style="font-size:15px; color:#4C7A2E; font-weight:700;">目前沒有要你做的事 🎉</p>`;
   if(todayList.length) html+=head('📅 今天的預約（'+todayList.length+'）')+todayList.map(r=>item(r,'')).join('');
   if(autos.length) html+=`<details id="dashAuto" ${autoOpen?'open':''} style="margin-top:16px; background:#F6F4F0; border:1px solid #E6E1D8; border-radius:12px; padding:10px 12px;"><summary style="cursor:pointer; font-size:14.5px; font-weight:700; color:#8A8273;">⏳ 系統處理中，你不用動手（${autos.length}）　點我看</summary>${autos.map(x=>item(x.r,x.text)).join('')}</details>`;
-  if(lq && (lq.c||lq.a)) html+=`<div style="margin-top:14px; font-size:13.5px; color:#999; line-height:1.6;">📨 LINE 本月免費訊息　${[lq.c,lq.a].filter(Boolean).map(x=>x.name.split('（')[0]+' 剩 '+x.left+'／'+x.limit).join('　')}</div>`;
+  if(lq && (lq.c||lq.a)) html+=`<div style="margin-top:14px; font-size:13.5px; color:#999; line-height:1.6;">📨 LINE 本月免費訊息　${[lq.c,lq.a].filter(Boolean).map(x=>x.name.split('（')[0]+' 剩 '+x.left+'／'+x.limit).join('　')}${lq.adminLow||lq.adminFail?'<br>小幫手額度不夠時，給你的通知會自動改寄 Email'+(lq.adminFail?'（這個月已改寄 '+lq.adminFail+' 則）':'')+'，不用處理。':''}</div>`;
   document.getElementById('upcomingList').innerHTML = html;
 }
 /* ===== 潛在學員名單（對靈氣療癒課程有興趣）=====
