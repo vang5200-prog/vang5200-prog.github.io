@@ -2275,7 +2275,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-22-217';
+const SITE_VERSION = 'v2026-12-22-218';
 /* 量主分頁列高度，讓設定頁的小分頁剛好貼在它下面 */
 (function(){ const set=()=>{ const n=document.getElementById('adminNav'); if(n && n.offsetHeight) document.documentElement.style.setProperty('--adminNavH', n.offsetHeight+'px'); };
   window.addEventListener('resize', set); window.addEventListener('load', set); document.addEventListener('DOMContentLoaded', set); setTimeout(set, 1500); })();
@@ -4177,13 +4177,15 @@ function fmtDt(dt){ const d=new Date(dt); return isNaN(d)?dt:d.toLocaleString('z
 /* 所有月份的已確認金額：上面幾張只算本月，會跟預約清單的「已確認 N」對不起來，所以另外列（2026-12-20 笑笑問過） */
 /* 金額卡片的人數只算有收費的，免費的另外寫一行（2026-12-20 笑笑要求） */
 const isPaidRec = r=>Number(r.price)>0;
+/* 💰 總收金額：已收款的（已確認＋已完成），從本月起每月一行；免費的另外列人數（2026-12-22 笑笑要的簡單版） */
 function confirmedAllCard(nt){
-  const conf=records.filter(r=>r.status==='已確認'); if(!conf.length) return '';
+  const now=new Date(), ym=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+  const conf=records.filter(r=>r.status==='已確認' || (r.status==='已完成' && String(r.datetime||'').slice(0,7)>=ym)); if(!conf.length) return '';
   const all=conf.filter(isPaidRec), free=conf.length-all.length;
-  const total=a=>a.reduce((n,r)=>n+Number(r.price),0), fin=all.filter(isToFinish).length;
+  const total=a=>a.reduce((n,r)=>n+Number(r.price),0);
   const by={}; all.forEach(r=>{ const k=/^\d{4}-\d{2}/.test(r.datetime||'')?r.datetime.slice(0,7):'9999'; (by[k]=by[k]||[]).push(r); });
   const months=Object.keys(by).sort().map(k=>`<br>${k==='9999'?'日期不明':k.slice(0,4)+' 年 '+Number(k.slice(5))+' 月'}：${nt(total(by[k]))}（收費 ${by[k].length} 人）`).join('');
-  return `<div class="stat-card" style="grid-column:1/-1;"><div class="num">${nt(total(all))}</div><div class="lab">💰 所有月份已確認的金額（收費 ${all.length} 人：還沒諮詢 ${all.length-fin} 人、待完成 ${fin} 人）${months}${free?`<br><span style="color:#B5AFA3;">🎁 另外有免費 ${free} 人，沒有算在上面</span>`:''}</div></div>`;
+  return `<div class="stat-card" style="grid-column:1/-1;"><div class="num">${nt(total(all))}</div><div class="lab">💰 總收金額${months}${free?`<br><span style="color:#B5AFA3;">🎁 另外有免費 ${free} 人，沒有算在上面</span>`:''}</div></div>`;
 }
 /* 網站需要的後端版本：線上的比這個舊，儀表板就提醒笑笑部署（每次改 Code.gs 一起改，rt.mjs check 會檢查） */
 const NEED_BACKEND = '後端-2026-12-22-7';
