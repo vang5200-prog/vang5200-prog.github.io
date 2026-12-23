@@ -1409,11 +1409,12 @@ function waitTurnText(r){
 }
 function isWaitRow(r){ return !!r && r.status==='待確認' && !r.paySent && Number(r.waitAhead)>0; }
 /* 待完成：已確認、諮詢時間（含時長）已經結束，但還沒按「結案」。實際狀態仍是「已確認」，按結案後才變「已完成」 */
+const FINISH_GRACE_MIN = 5; // 時間到後多停留幾分鐘才換下一位（諮詢常會晚一點結束，2026-12-23 笑笑要求）
 function isToFinish(r){
   if(!r || r.status!=='已確認') return false;
   const t = new Date(r.datetime).getTime(); if(isNaN(t)) return false;
   const min = getDurationMinutes(r.serviceName) + (r.addonNames||[]).reduce((n,x)=>n+getDurationMinutes(x),0);
-  return t + min*60000 <= Date.now();
+  return t + (min+FINISH_GRACE_MIN)*60000 <= Date.now();
 }
 /* 儀表板用：這筆待確認到底要不要笑笑動手。me＝true 要處理；false＝系統或客戶那邊會繼續，不用動手（2026-12-20 笑笑要求分開）
    payReported／payTimer／codeTimer 由後端提供；後端還是舊版時是 undefined，分不出來的一律當成要處理，不會漏掉 */
@@ -2278,7 +2279,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-22-224';
+const SITE_VERSION = 'v2026-12-23-225';
 /* 量主分頁列高度，讓設定頁的小分頁剛好貼在它下面 */
 (function(){ const set=()=>{ const n=document.getElementById('adminNav'); if(n && n.offsetHeight) document.documentElement.style.setProperty('--adminNavH', n.offsetHeight+'px'); };
   window.addEventListener('resize', set); window.addEventListener('load', set); document.addEventListener('DOMContentLoaded', set); setTimeout(set, 1500); })();
@@ -4505,7 +4506,7 @@ function renderList(){
   window._toFinishKey = records.filter(isToFinish).map(r=>r.code).join();
   // 沒有搜尋或篩選時，標出下一位要諮詢的客戶
   const nextUp = (!q && !st && !sv) ? cols.find(k=>k.key==='confirmed').items[0] : null;
-  const colCard = r=> r===nextUp ? `<div id="kb_next" style="margin:0 0 6px; padding:7px 12px; border-radius:10px; background:#4C7A2E; color:#fff; font-size:15px; font-weight:800;">👉 ${t(r)<=Date.now()?'正在諮詢':'下一位諮詢'}：${esc(r.name)}・${fmtDt(r.datetime)}</div>${card(r)}` : card(r);
+  const colCard = r=> r===nextUp ? `<div id="kb_next" style="margin:0 0 6px; padding:7px 12px; border-radius:10px; background:#4C7A2E; color:#fff; font-size:15px; font-weight:800;">👉 <span id="kb_nextLabel" data-t="${t(r)}">${t(r)<=Date.now()?'正在諮詢':'下一位諮詢'}</span>：${esc(r.name)}・${fmtDt(r.datetime)}</div>${card(r)}` : card(r);
   const doneOpen = !!(document.getElementById('kb_done') && document.getElementById('kb_done').open);
   const oldKb = c.querySelector('.kb'), keepX = oldKb ? oldKb.scrollLeft : 0;
   const wasOpen = !!(document.getElementById('kb_other') && document.getElementById('kb_other').open);
@@ -4519,6 +4520,8 @@ function renderList(){
 /* 頁面開著沒動時，諮詢時間一過就自動從「已確認」移到「待完成」 */
 setInterval(()=>{
   if(!isAdmin || document.hidden || window._toFinishKey===undefined) return;
+  const nl = document.getElementById('kb_nextLabel'); // 時間一到，只換標示文字，不重畫清單
+  if(nl && Number(nl.dataset.t)<=Date.now()) nl.textContent = '正在諮詢';
   if(records.filter(isToFinish).map(r=>r.code).join() !== window._toFinishKey){ renderList(); renderDashboard(); }
 }, 30000);
 function kbJump(key){
