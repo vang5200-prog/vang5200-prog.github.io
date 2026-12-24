@@ -466,7 +466,13 @@ p {
 #blkCal .dp-day.dp-disabled{ cursor:pointer; }
 #blkCal .dp-day.dp-disabled.dp-selected{ background:linear-gradient(135deg,#C6A85A,#E5C97A); color:#2C2C2C; border-color:var(--gold-border); }
 .dp-day.dp-full{ background:#FBEDE9; color:#B9786C; border-color:#F0DAD5; line-height:1.15; }
-.dp-day.dp-full small{ display:block; font-size:11px; font-weight:700; white-space:nowrap; }
+.dp-day.dp-full small, .dp-day.dp-low small{ display:block; font-size:11px; font-weight:700; white-space:nowrap; }
+/* 快額滿／尚餘2席／可候補（2026-12-24） */
+.dp-day.dp-low{ line-height:1.15; }
+.dp-day.dp-low small{ color:#9A5B00; letter-spacing:-.3px; }
+.dp-day.dp-low.dp-last small{ color:#C0392B; }
+.dp-day.dp-low.dp-selected small{ color:#2C2C2C; }
+@media(max-width:480px){ #datePickerPanel{ padding-left:6px !important; padding-right:6px !important; } #dpGrid{ gap:2px; } .dp-day.dp-low small{ font-size:10px; letter-spacing:-.6px; } }
 .dp-legend{ font-size:16px; color:#999; margin-top:10px; padding-top:8px; border-top:1px dashed #EADFC8; }
 .dp-empty-month-box{
   position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); z-index:2;
@@ -2279,7 +2285,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-23-225';
+const SITE_VERSION = 'v2026-12-24-226';
 /* 量主分頁列高度，讓設定頁的小分頁剛好貼在它下面 */
 (function(){ const set=()=>{ const n=document.getElementById('adminNav'); if(n && n.offsetHeight) document.documentElement.style.setProperty('--adminNavH', n.offsetHeight+'px'); };
   window.addEventListener('resize', set); window.addEventListener('load', set); document.addEventListener('DOMContentLoaded', set); setTimeout(set, 1500); })();
@@ -2630,6 +2636,22 @@ function isDayAllFull(dateStr, svc){
   const st = daySlotState(dateStr, svc, c.data);
   return st.slots.some(x=>x.isFull && !x.isPast) && st.slots.every(x=>x.isFull || x.isPast);
 }
+/* 月曆上「快額滿」（剩 1 位）、「尚餘2席」（剩 2 位）、「可候補」（空位都有人登記、等匯款）。2026-12-24 笑笑要求
+   算的是「實際還能約幾位」：每 30 分鐘一格的日子，約了一格前後幾格也會跟著滿，不能直接數格子。
+   善的力量、免費活動每天本來就只有 1 位左右，標了會整個月都是「快額滿」，所以不標。 */
+function dayLeftNote(dateStr, svc){
+  const c = availCache[dateStr];
+  if(!svc || svc.isCharity || svc.isCampaign || !c || !c.data) return '';
+  const st = daySlotState(dateStr, svc, c.data);
+  const open = st.slots.filter(x=>!x.isPast && !x.isFull);
+  const gap = st.duration + (availability.bufferMinutes ?? 15);
+  let left = 0, nextOk = -1;
+  open.filter(x=>!x.wait).map(x=>x.t).sort((a,b)=>a-b).forEach(t=>{ if(t>=nextOk){ left++; nextOk = t + gap; } });
+  if(!left) return open.length ? '可候補' : '';
+  left = Math.min(left, availability.dailyCapacity - (c.data.total||0));
+  if(st.quotaLeft!==null) left = Math.min(left, st.quotaLeft);
+  return left===1 ? '快額滿' : left===2 ? '尚餘2席' : '';
+}
 function toggleDatePicker(){
   const panel = document.getElementById('datePickerPanel');
   if(!panel) return;
@@ -2680,9 +2702,11 @@ function renderDatePicker(){
     if(reason) cls.push('dp-disabled');
     if(isFullDay){ cls.push('dp-full'); fullDays++; }
     if(!reason) openDays++;
+    const low = reason ? '' : dayLeftNote(dateStr, svc);
+    if(low) cls.push('dp-low'); if(low==='快額滿') cls.push('dp-last');
     if(dateStr===selectedVal) cls.push('dp-selected');
     if(dateStr===todayStr) cls.push('dp-today');
-    html += `<span class="dp-cell"><button type="button" class="${cls.join(' ')}" ${reason?'disabled':''} onclick="pickDate('${dateStr}')">${day}${isFullDay?'<small>額滿</small>':''}</button></span>`;
+    html += `<span class="dp-cell"><button type="button" class="${cls.join(' ')}" ${reason?'disabled':''} onclick="pickDate('${dateStr}')">${day}${isFullDay?'<small>額滿</small>':low?`<small>${low}</small>`:''}</button></span>`;
   }
   // 如果整個月都還沒開放（下個月10號中午12點前），中間加一個方框直接說明原因，
   // 不然客戶會只看到滿滿的灰色數字、不知道發生什麼事
