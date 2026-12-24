@@ -2295,7 +2295,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-24-229';
+const SITE_VERSION = 'v2026-12-24-230';
 /* 量主分頁列高度，讓設定頁的小分頁剛好貼在它下面 */
 (function(){ const set=()=>{ const n=document.getElementById('adminNav'); if(n && n.offsetHeight) document.documentElement.style.setProperty('--adminNavH', n.offsetHeight+'px'); };
   window.addEventListener('resize', set); window.addEventListener('load', set); document.addEventListener('DOMContentLoaded', set); setTimeout(set, 1500); })();
@@ -4143,7 +4143,7 @@ async function loadVip(){
     const r=await ocCall({type:'listVip'});
     if(!r||!r.ok){ box.textContent='讀取失敗，請稍後再試'; return; }
     if(!r.list.length){ box.innerHTML='<span style="color:#999;">目前名單是空的</span>'; return; }
-    box.innerHTML='<div style="color:#999; margin-bottom:6px;">共 '+r.list.length+' 位</div>'+r.list.map(x=>`<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:1px solid #F0E6D2; padding:6px 0;"><span>⭐ ${esc(x.name||'（未填姓名）')}｜${esc(x.email)}｜<b>${vipRateText(x.rate)}</b>${x.note?'｜'+esc(x.note):''}</span><button style="font-family:inherit; cursor:pointer; border:1.5px solid #EBD3CE; background:#fff; color:#B4756A; font-size:14px; font-weight:700; padding:4px 10px; border-radius:999px;" onclick="deleteVip('${esc(x.email)}')">刪除</button></div>`).join('');
+    box.innerHTML='<div style="color:#999; margin-bottom:6px;">共 '+r.list.length+' 位</div>'+r.list.map(x=>`<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:1px solid #F0E6D2; padding:6px 0;"><span>⭐ ${esc(x.name||'（未填姓名）')}｜${esc(x.email)}｜<b>${vipRateText(x.rate)}</b>${x.note?'｜'+esc(x.note):''}</span><button style="font-family:inherit; cursor:pointer; border:1.5px solid #EBD3CE; background:#fff; color:#B4756A; font-size:14px; font-weight:700; padding:4px 10px; border-radius:999px; flex-shrink:0; white-space:nowrap;" onclick="deleteVip('${esc(x.email)}')">刪除</button></div>`).join('');
   }catch(e){ box.textContent='讀取失敗，請檢查網路'; }
 }
 async function addVip(){
@@ -4201,6 +4201,7 @@ async function deleteCredit(id){
   if(!confirm('確定要刪除這筆折抵金嗎？')) return;
   try{ const r=await ocCall({type:'deleteCredit', id}); if(r&&r.ok){ toast('已刪除'); loadCredits(); } else toast('刪除失敗'); }catch(e){ toast('刪除失敗，請檢查網路'); }
 }
+/* 名單沒標記已用、但以前的預約打過 9 折的人：後端會再打一次 9 折，所以顯示「還會再打」，不要顯示成已用 */
 async function loadOldClients(){
   const box=document.getElementById('oc_list'); if(!box) return;
   if(!webhookUrl){ box.textContent='尚未設定雲端網址'; return; }
@@ -4209,7 +4210,7 @@ async function loadOldClients(){
     const r=await ocCall({type:'listOldClients'});
     if(!r||!r.ok){ box.textContent='讀取失敗，請稍後再試'; return; }
     if(!r.list.length){ box.innerHTML='<span style="color:#999;">目前名單是空的</span>'; return; }
-    box.innerHTML = '<div style="color:#999; margin-bottom:6px;">共 '+r.list.length+' 位（✅ 代表已使用過 9 折）</div>' + r.list.map(x=>`<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:1px solid #eee; padding:6px 0;"><span>${x.usedCode?'✅ ':''}${esc(x.name||'（未填姓名）')}｜${esc(x.email)}</span><span style="display:flex; gap:6px; flex-shrink:0;"><button class="btn btn-outline" style="margin:0; width:auto; padding:4px 10px; font-size:13px;" onclick="editOldClient('${esc(x.email)}','${esc(x.name||'')}')">編輯</button><button class="btn btn-outline" style="margin:0; width:auto; padding:4px 10px; font-size:13px;" onclick="toggleOldClientUsed('${esc(x.email)}',${x.usedCode?'false':'true'})">${x.usedCode?'改回未用':'標為已用'}</button><button class="btn btn-outline" style="margin:0; width:auto; padding:4px 10px; font-size:13px;" onclick="deleteOldClient('${esc(x.email)}')">刪除</button></span></div>`).join('');
+    box.innerHTML = '<div style="color:#999; margin-bottom:6px;">共 '+r.list.length+' 位（✅ 代表已使用過 9 折）</div>' + r.list.map(x=>{ const again = x.usedCode==='預約紀錄有套用9折'; if(again) x.usedCode=''; return `<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px solid #eee; padding:6px 0;"><span style="min-width:0; overflow-wrap:anywhere;">${x.usedCode?'✅ ':''}${esc(x.name||'（未填姓名）')}｜${esc(x.email)}${again?'<br><span style="color:#9A5B00; font-size:13.5px;">🏷️ 以前打過 9 折，下次預約還會再打一次（不要的話按「標為已用」）</span>':''}</span><span style="display:flex; gap:6px; flex-shrink:0;"><button class="btn btn-outline" style="margin:0; width:auto; padding:4px 10px; font-size:13px;" onclick="editOldClient('${esc(x.email)}','${esc(x.name||'')}')">編輯</button><button class="btn btn-outline" style="margin:0; width:auto; padding:4px 10px; font-size:13px;" onclick="toggleOldClientUsed('${esc(x.email)}',${x.usedCode?'false':'true'})">${x.usedCode?'改回未用':'標為已用'}</button><button class="btn btn-outline" style="margin:0; width:auto; padding:4px 10px; font-size:13px;" onclick="deleteOldClient('${esc(x.email)}')">刪除</button></span></div>`; }).join('');
   }catch(e){ box.textContent='讀取失敗，請檢查網路'; }
 }
 async function addOldClients(){
