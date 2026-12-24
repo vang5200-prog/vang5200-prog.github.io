@@ -1047,7 +1047,7 @@ function getLinkParam(name){
         <button data-subtab="report" onclick="switchSettingsSubTab('report')">報告書設定</button>
         <button data-subtab="frontend" onclick="switchSettingsSubTab('frontend')">後台設定</button>
         <button data-subtab="line" onclick="switchSettingsSubTab('line')">官方LINE設定</button>
-        <button data-subtab="vip" onclick="switchSettingsSubTab('vip')">特殊折扣（含老客戶999）</button>
+        <button data-subtab="vip" onclick="switchSettingsSubTab('vip')">特殊折扣（含老客戶999、折抵金）</button>
       </div>
 
       <!-- ========== 開放預約時間：獨立一頁，開放星期／時段／緩衝／手動封鎖 ========== -->
@@ -1272,6 +1272,16 @@ function getLinkParam(name){
           <textarea id="oc_input" rows="5" style="width:100%;" placeholder="王小美 mei@gmail.com&#10;陳大明, ming@gmail.com"></textarea>
           <button class="btn" style="margin-top:10px;" onclick="addOldClients()">＋ 加入名單</button>
           <div id="oc_list" style="margin-top:16px; font-size:15px; line-height:1.9;"></div>
+        </div>
+        <div class="panel">
+          <h3>💰 折抵金（欠客戶的錢，下次預約自動扣）</h3>
+          <p style="font-size:14.5px; color:#999; margin-bottom:12px; line-height:1.7;">例如上次多收了客戶的錢。登記後，客戶用這個 Email 在前台預約，系統會自動扣掉，只扣一次；那筆預約如果取消，折抵金會自動恢復。可以跟其他優惠一起用（先打折再扣）。金額大於或等於費用時不會扣，會留到下次。你在後台手動新增的預約不會自動扣，請自己改好價格，再按「標為已用」。</p>
+          <div class="field"><label>姓名</label><input id="cr_name" placeholder="例如：王小美" autocomplete="off"></div>
+          <div class="field"><label>Email（客戶預約時填的 Email，要一樣才會扣）</label><input id="cr_email" placeholder="例如：mei@gmail.com" autocomplete="off"></div>
+          <div class="field"><label>要折抵多少錢</label><input id="cr_amount" type="number" inputmode="numeric" min="1" placeholder="例如：500" autocomplete="off"></div>
+          <div class="field"><label>原因（會記在那筆預約的備註，只有你看得到）</label><input id="cr_reason" placeholder="例如：上次多收" autocomplete="off"></div>
+          <button class="btn" style="margin-top:6px;" onclick="addCredit()">＋ 加入折抵金</button>
+          <div id="cr_list" style="margin-top:16px; font-size:15px; line-height:1.9;"></div>
         </div>
       </div>
       <div class="settings-subsection" id="settings-report" style="display:none;">
@@ -2285,7 +2295,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-24-228';
+const SITE_VERSION = 'v2026-12-24-229';
 /* 量主分頁列高度，讓設定頁的小分頁剛好貼在它下面 */
 (function(){ const set=()=>{ const n=document.getElementById('adminNav'); if(n && n.offsetHeight) document.documentElement.style.setProperty('--adminNavH', n.offsetHeight+'px'); };
   window.addEventListener('resize', set); window.addEventListener('load', set); document.addEventListener('DOMContentLoaded', set); setTimeout(set, 1500); })();
@@ -3558,19 +3568,24 @@ function showBookingReview(b){
 /* 朋友推薦95折券：到「確認預約內容」這一步，用客戶填的Email去雲端查有沒有可用的券，
    有的話詢問「這次要不要使用」，選了才打折；沒有券就什麼都不顯示。 */
 function couponDiscounted(price){ return Math.round(Number(price)*0.95); }
+/* 折抵金（你欠客戶的錢）：打完折再扣；金額大於或等於費用時不扣，跟後端 takeCredit_ 一致 */
+let reviewCredit = 0;
+function creditOf(n){ return reviewCredit>0 && reviewCredit<n ? reviewCredit : 0; }
+function creditFee(orig, fin, label){
+  const c = creditOf(fin), t = [label, c?'折抵 NT$'+c.toLocaleString():''].filter(Boolean).join('＋');
+  return `<b>費用：</b>` + (t ? `<span style="text-decoration:line-through; opacity:.6;">NT$${orig.toLocaleString()}</span> → <b style="color:var(--gold-text);">NT$${(fin-c).toLocaleString()}</b>（${t}）` : `NT$${orig.toLocaleString()}`);
+}
 function setCouponChoice(use){
   if(!pendingBooking) return;
   pendingBooking.useCoupon = !!use;
   const fee = document.getElementById('reviewFeeLine');
   const orig = Number(pendingBooking.price);
   if(fee){
-    fee.innerHTML = use
-      ? `<b>費用：</b><span style="text-decoration:line-through; opacity:.6;">NT$${orig.toLocaleString()}</span> → <b style="color:var(--gold-text);">NT$${couponDiscounted(orig).toLocaleString()}</b>（95折）`
-      : `<b>費用：</b>NT$${orig.toLocaleString()}`;
+    fee.innerHTML = use ? creditFee(orig, couponDiscounted(orig), '95折') : creditFee(orig, orig, '');
   }
   const box = document.getElementById('couponOfferBox');
   if(box && box.dataset.exp){
-    const fin = couponDiscounted(orig).toLocaleString();
+    const fin0 = couponDiscounted(orig), fin = (fin0-creditOf(fin0)).toLocaleString();
     box.innerHTML = use
       ? `<div style="background:#FFF8E8; border:1.5px solid var(--gold-border); border-radius:12px; padding:12px 14px; margin-top:12px; font-size:16px; line-height:1.8; color:var(--soft-pink);">🎫 已套用 95 折優惠券，應付 <b>NT$${fin}</b>。<br><a href="javascript:void(0)" onclick="setCouponChoice(false)" style="color:var(--gold-text);">改成這次不使用</a></div>`
       : `<div style="background:#FFF8E8; border:1.5px dashed var(--gold-border); border-radius:12px; padding:12px 14px; margin-top:12px; font-size:16px; line-height:1.8; color:var(--soft-pink);">🎫 這次先不使用優惠券（券會繼續保留到 ${esc(box.dataset.exp)}）。<br><a href="javascript:void(0)" onclick="setCouponChoice(true)" style="color:var(--gold-text);">改成使用</a></div>`;
@@ -3579,6 +3594,7 @@ function setCouponChoice(use){
 /* 老客戶999名單：Email在名單、還沒用過，預約確認頁直接顯示「歡迎回來」與 9 折價格（實際折扣由後端決定） */
 function oldClientDiscounted(price){ return Math.round(Number(price)*0.9); }
 async function offerCouponInReview(b){
+  reviewCredit = 0;
   if(!webhookUrl || !b.email || !(Number(b.price)>0)) return;
   const svc = services.find(s=>s.id===b.serviceId);
   if(svc && svc.isCharity) return;
@@ -3586,15 +3602,18 @@ async function offerCouponInReview(b){
     const sepV = webhookUrl.includes('?') ? '&' : '?';
     const resV = await fetch(webhookUrl + sepV + 'action=vipCheck&email=' + encodeURIComponent(b.email));
     const dV = await resV.json();
+    if(pendingBooking !== b) return;
+    reviewCredit = Number(dV && dV.credit)||0;
+    if(creditOf(Number(b.price))){ const feeC = document.getElementById('reviewFeeLine'); if(feeC) feeC.innerHTML = creditFee(Number(b.price), Number(b.price), ''); }
     if(dV && dV.isVip && Number(b.vipBase)>0){
       if(pendingBooking !== b) return;
       const orig = Number(b.price), base = Math.min(Number(b.vipBase), orig);
       const fin = Math.round(base*Number(dV.rate)) + (orig-base);
       const lbl = vipRateText(dV.rate);
       const feeV = document.getElementById('reviewFeeLine');
-      if(feeV) feeV.innerHTML = `<b>費用：</b><span style="text-decoration:line-through; opacity:.6;">NT$${orig.toLocaleString()}</span> → <b style="color:var(--gold-text);">NT$${fin.toLocaleString()}</b>（專屬 ${lbl} 優惠）`;
+      if(feeV) feeV.innerHTML = creditFee(orig, fin, `專屬 ${lbl} 優惠`);
       const boxV = document.getElementById('couponOfferBox');
-      if(boxV) boxV.innerHTML = `<div style="background:#FFF8E8; border:1.5px solid var(--gold-border); border-radius:12px; padding:14px; margin-top:12px; text-align:center; font-size:16.5px; line-height:1.8; color:var(--brown);">🏷️ <b>${esc(dV.name||b.name)}</b>，你的專屬 <b>${lbl}</b> 優惠已經幫你算好了，應付 <b>NT$${fin.toLocaleString()}</b></div>`;
+      if(boxV) boxV.innerHTML = `<div style="background:#FFF8E8; border:1.5px solid var(--gold-border); border-radius:12px; padding:14px; margin-top:12px; text-align:center; font-size:16.5px; line-height:1.8; color:var(--brown);">🏷️ <b>${esc(dV.name||b.name)}</b>，你的專屬 <b>${lbl}</b> 優惠已經幫你算好了，應付 <b>NT$${(fin-creditOf(fin)).toLocaleString()}</b></div>`;
       return;
     }
   }catch(eV){ console.warn('特殊折扣查詢失敗', eV); }
@@ -3606,9 +3625,9 @@ async function offerCouponInReview(b){
       if(pendingBooking !== b) return;
       const orig = Number(b.price), fin = oldClientDiscounted(orig);
       const fee = document.getElementById('reviewFeeLine');
-      if(fee) fee.innerHTML = `<b>費用：</b><span style="text-decoration:line-through; opacity:.6;">NT$${orig.toLocaleString()}</span> → <b style="color:var(--gold-text);">NT$${fin.toLocaleString()}</b>（老客戶 9 折）`;
+      if(fee) fee.innerHTML = creditFee(orig, fin, '老客戶 9 折');
       const box0 = document.getElementById('couponOfferBox');
-      if(box0) box0.innerHTML = `<div style="background:#FFF8E8; border:1.5px solid var(--gold-border); border-radius:12px; padding:14px; margin-top:12px; text-align:center; font-size:16.5px; line-height:1.8; color:var(--brown);">🏷️ <b>${esc(d0.name||b.name||'')} 歡迎回來！</b><br>預約系統全面升級，老客戶回歸享專屬 9 折優惠，應付 <b>NT$${fin.toLocaleString()}</b> 💛</div>`;
+      if(box0) box0.innerHTML = `<div style="background:#FFF8E8; border:1.5px solid var(--gold-border); border-radius:12px; padding:14px; margin-top:12px; text-align:center; font-size:16.5px; line-height:1.8; color:var(--brown);">🏷️ <b>${esc(d0.name||b.name||'')} 歡迎回來！</b><br>預約系統全面升級，老客戶回歸享專屬 9 折優惠，應付 <b>NT$${(fin-creditOf(fin)).toLocaleString()}</b> 💛</div>`;
       return;
     }
   }catch(e0){ console.warn('老客戶查詢失敗', e0); }
@@ -3622,7 +3641,7 @@ async function offerCouponInReview(b){
     if(!box) return;
     const exp = String(data.expiresAt||'').replace(/-/g,'/');
     box.dataset.exp = exp;
-    const fin = couponDiscounted(b.price).toLocaleString();
+    const fin0 = couponDiscounted(b.price), fin = (fin0-creditOf(fin0)).toLocaleString();
     box.innerHTML = `<div style="background:#FFF8E8; border:1.5px solid var(--gold-border); border-radius:12px; padding:14px; margin-top:12px; text-align:center;">
       <div style="font-size:17px; font-weight:800; color:var(--brown); margin-bottom:4px;">🎫 你有 ${Number(data.count)||1} 張 95 折優惠券</div>
       <div style="font-size:15.5px; color:var(--soft-pink); line-height:1.7; margin-bottom:10px;">最近一張有效期限到 ${esc(exp)}，這次預約要使用嗎？（一次用一張，使用後應付 NT$${fin}）<br>專屬券不得轉讓喔</div>
@@ -3706,6 +3725,7 @@ async function confirmAndSubmit(confirmPlanChange, confirmSecondBooking, confirm
   if(result && result.couponApplied && result.finalPrice != null){ rec.price = Number(result.finalPrice); }
   if(result && result.vipApplied && result.finalPrice != null){ rec.price = Number(result.finalPrice); rec.vip = result.vipLabel || '是'; }
   if(result && result.oldClientApplied && result.finalPrice != null){ rec.price = Number(result.finalPrice); rec.oldClient = '是'; rec._ocName = result.oldClientName || rec.name; }
+  if(result && result.creditAmount && result.finalPrice != null){ rec.price = Number(result.finalPrice); rec._credit = Number(result.creditAmount); }
   try{ const rc = (result && result.refCode) || refCodeForEmail(rec.email); if(rc) localStorage.setItem('rt_my_ref', rc); }catch(e){}
   try{ refreshShareBox(); }catch(e){}
   try{ delete availCache[String(rec.datetime||'').slice(0,10)]; }catch(e){}
@@ -3781,7 +3801,7 @@ function showConfirm(rec, isDuplicate, isPlanChanged, alreadyLinked){
       <div><b>姓名：</b>${esc(rec.name)}</div>
       <div><b>項目：</b>${esc(rec.serviceName)}${rec.addonNames.length?'＋'+rec.addonNames.map(esc).join('、'):''}</div>
       <div><b>時間：</b>${esc(dtStr)}</div>
-      <div><b>費用：</b>${rec.campaignId?'免費名額':'NT$'+Number(rec.price).toLocaleString()}</div>
+      <div><b>費用：</b>${rec.campaignId?'免費名額':'NT$'+Number(rec.price).toLocaleString()}${rec._credit?'（已折抵 NT$'+rec._credit.toLocaleString()+'）':''}</div>
     </div>
     <div style="background:#FFF8E8; border:1.5px dashed var(--gold-border); border-radius:12px; padding:16px; margin:16px 0; text-align:center;">
       <div style="font-size:16px; color:var(--soft-pink); margin-bottom:6px;">你的預約代碼</div>
@@ -3845,7 +3865,7 @@ function switchSettingsSubTab(tab){
   document.querySelectorAll('.settings-subsection').forEach(s=>s.style.display='none');
   document.getElementById('settings-'+tab).style.display='block';
   document.querySelectorAll('#settingsSubNav button').forEach(b=>b.classList.toggle('active', b.dataset.subtab===tab));
-  if(tab==='vip'){ renderVipItems(); loadVip(); loadOldClients(); }
+  if(tab==='vip'){ renderVipItems(); loadVip(); loadOldClients(); loadCredits(); }
   if(tab==='services') renderCampaignAdmin();
 }
 /* ===== 後台：限時限額活動 ===== */
@@ -4143,6 +4163,44 @@ async function deleteVip(email){
   if(!confirm('確定要把 '+email+' 從特殊折扣名單刪除嗎？之後他預約就不會再自動打折。')) return;
   try{ const r=await ocCall({type:'deleteVip', email}); if(r&&r.ok){ toast('已刪除'); loadVip(); } else toast('刪除失敗'); }catch(e){ toast('刪除失敗，請檢查網路'); }
 }
+/* 折抵金：舊版後端不認得這些指令，沒部署前不送出 */
+async function creditReady(){
+  if(!(backendVer>='後端-2026-12-24-1')){ backendAt = 0; await checkBackendVer(); }
+  return backendVer>='後端-2026-12-24-1';
+}
+async function loadCredits(){
+  const box=document.getElementById('cr_list'); if(!box) return;
+  box.textContent='載入中...';
+  try{
+    if(!(await creditReady())){ box.innerHTML='<span style="color:#9A5B00;">⚠️ 要先部署新版 Code.gs，折抵金才能使用。</span>'; return; }
+    const r=await ocCall({type:'listCredits'});
+    if(!r||!r.ok){ box.textContent='讀取失敗，請稍後再試'; return; }
+    if(!r.list.length){ box.innerHTML='<span style="color:#999;">目前沒有折抵金</span>'; return; }
+    const left=r.list.filter(x=>!x.usedCode);
+    box.innerHTML='<div style="color:#999; margin-bottom:6px;">還沒用掉 '+left.length+' 筆，共 NT$'+left.reduce((a,x)=>a+x.amount,0).toLocaleString()+'</div>'+left.concat(r.list.filter(x=>x.usedCode).reverse()).map(x=>`<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px solid #eee; padding:6px 0;"><span style="min-width:0; overflow-wrap:anywhere;">${x.usedCode?'✅ ':'💰 '}${esc(x.name||'（未填姓名）')}｜${esc(x.email)}｜<b>NT$${x.amount.toLocaleString()}</b>${x.reason?'｜'+esc(x.reason):''}${x.usedCode?'<br><span style="color:#999; font-size:13.5px;">已使用：'+esc(x.usedCode)+'</span>':''}</span><span style="display:flex; gap:6px; flex-shrink:0;"><button class="btn btn-outline" style="margin:0; width:auto; padding:4px 10px; font-size:13px;" onclick="markCredit('${esc(x.id)}',${x.usedCode?'false':'true'})">${x.usedCode?'改回未用':'標為已用'}</button><button class="btn btn-outline" style="margin:0; width:auto; padding:4px 10px; font-size:13px;" onclick="deleteCredit('${esc(x.id)}')">刪除</button></span></div>`).join('');
+  }catch(e){ box.textContent='讀取失敗，請檢查網路'; }
+}
+async function addCredit(force){
+  const v=id=>document.getElementById(id).value.trim();
+  const d={name:v('cr_name'), email:v('cr_email').toLowerCase(), amount:Math.round(Number(v('cr_amount'))), reason:v('cr_reason')};
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)){ toast('請輸入正確的 Email'); return; }
+  if(!(d.amount>0 && d.amount<=20000)){ toast('請輸入折抵金額（1～20,000）'); return; }
+  try{
+    if(!(await creditReady())){ toast('要先部署新版 Code.gs，折抵金才能使用'); return; }
+    const r=await ocCall({type:'addCredit', force:force===true, ...d});
+    if(r&&r.ok){ toast('已加入折抵金'); ['cr_name','cr_email','cr_amount','cr_reason'].forEach(id=>document.getElementById(id).value=''); loadCredits(); }
+    else if(r&&r.error==='also_discount'){ if(confirm('這位已經在「'+r.kind+'」，預約時本來就會自動打折。\n\n再加折抵金，會先打折、再多扣 NT$'+d.amount.toLocaleString()+'。確定兩種都要給嗎？')) await addCredit(true); }
+    else if(r&&r.error==='duplicate') toast('這個 Email 還有一筆沒用掉的折抵金，請先刪除再重新加入');
+    else toast('加入失敗，請稍後再試');
+  }catch(e){ toast('加入失敗，請檢查網路'); }
+}
+async function markCredit(id,used){
+  try{ const r=await ocCall({type:'markCredit', id, used}); if(r&&r.ok){ toast(used?'已標記為已使用':'已改回未使用'); loadCredits(); } else toast('更新失敗'); }catch(e){ toast('更新失敗，請檢查網路'); }
+}
+async function deleteCredit(id){
+  if(!confirm('確定要刪除這筆折抵金嗎？')) return;
+  try{ const r=await ocCall({type:'deleteCredit', id}); if(r&&r.ok){ toast('已刪除'); loadCredits(); } else toast('刪除失敗'); }catch(e){ toast('刪除失敗，請檢查網路'); }
+}
 async function loadOldClients(){
   const box=document.getElementById('oc_list'); if(!box) return;
   if(!webhookUrl){ box.textContent='尚未設定雲端網址'; return; }
@@ -4216,7 +4274,7 @@ function confirmedAllCard(nt){
   return `<div class="stat-card gold"><div class="num">${nt(total(all))}</div><div class="lab">💰 總收金額${months}${free?`<br><span style="color:#B5AFA3;">🎁 另外有免費 ${free} 人，沒有算在上面</span>`:''}</div></div>`;
 }
 /* 網站需要的後端版本：線上的比這個舊，儀表板就提醒笑笑部署（每次改 Code.gs 一起改，rt.mjs check 會檢查） */
-const NEED_BACKEND = '後端-2026-12-22-9';
+const NEED_BACKEND = '後端-2026-12-24-1';
 /* 介紹人填的是客人自己（名字或 Email 一樣）→ 不發券 */
 function isSelfRef(r){ const f=x=>String(x||'').trim().toLowerCase(); const ref=f(r&&r.referrer); return !!ref && (ref===f(r.name) || ref===f(r.email)); }
 let backendVer = '', backendAt = 0;
@@ -6491,6 +6549,8 @@ function buildVerifyMsg(r){
   const lines = ['已收到，你的預約代碼已核對成功 🌙', ''];
   if(r.vip) lines.push(`🏷️ ${r.name||''} 你的專屬 ${r.vip} 優惠已經幫你算好了 💛`);
   else if(r.oldClient) lines.push(`🏷️ ${r.name||''} 歡迎回來！預約系統全面升級，老客戶回歸享專屬 9 折優惠，已幫你算好了 💛`);
+  const crPaid = /【折抵金】折抵 NT\$(\d+)/.exec(String(r.other||''));
+  if(crPaid) lines.push(`🎁 已經幫你折抵 NT$${crPaid[1]}`);
   lines.push(`💰 應付金額：NT$${Number(r.price||0)}`);
   if((paymentInfo||'').trim()){ lines.push('', paymentInfo.trim()); }
   lines.push('', '完成匯款後請直接回覆這裡，附上匯款帳號「後5碼」或匯款截圖。', '', `🔑 代碼：${r.code||''}`);
