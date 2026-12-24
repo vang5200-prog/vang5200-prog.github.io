@@ -2285,7 +2285,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-24-227';
+const SITE_VERSION = 'v2026-12-24-228';
 /* 量主分頁列高度，讓設定頁的小分頁剛好貼在它下面 */
 (function(){ const set=()=>{ const n=document.getElementById('adminNav'); if(n && n.offsetHeight) document.documentElement.style.setProperty('--adminNavH', n.offsetHeight+'px'); };
   window.addEventListener('resize', set); window.addEventListener('load', set); document.addEventListener('DOMContentLoaded', set); setTimeout(set, 1500); })();
@@ -5056,8 +5056,8 @@ function openReportForm(id){
     <div class="rf-tool-box">
       <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:7px; flex-wrap:wrap;">
         <label style="margin:0; font-weight:700; color:var(--brown); font-size:14.5px;">🎙 貼上對話逐字稿，讓AI幫忙整理成下面卡片裡的草稿（選填）</label>
-        <div style="display:flex; gap:6px; align-items:center;">
-          <select id="rf_ai_detail" style="padding:6px 8px; font-size:13px; border:1px solid #EADFC8; border-radius:8px; background:#fff;">
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; min-width:0; max-width:100%;">
+          <select id="rf_ai_detail" style="max-width:100%; padding:6px 8px; font-size:13px; border:1px solid #EADFC8; border-radius:8px; background:#fff;">
             <option value="brief">精簡</option>
             <option value="detailed">詳細</option>
             <option value="full" selected>盡量完整保留（預設，適合長對話）</option>
@@ -5066,11 +5066,11 @@ function openReportForm(id){
             <option value="zh-TW" selected>繁體（預設）</option>
             <option value="zh-CN">簡體</option>
           </select>
-          <button type="button" id="reportAiBtn" class="btn btn-outline" style="margin:0; width:auto; padding:6px 13px; font-size:13.5px;" onclick="runReportAiSummarize()">✨ AI 整理重點</button>
+          <button type="button" id="reportAiBtn" class="btn btn-outline" style="margin:0; width:auto; white-space:nowrap; padding:6px 13px; font-size:13.5px;" onclick="runReportAiSummarize()">✨ AI 整理重點</button>
         </div>
       </div>
       <textarea id="rf_transcript" rows="3" placeholder="把這次諮詢的對話紀錄貼在這裡…">${esc(rep.transcript||'')}</textarea>
-      <div style="font-size:12.5px; color:#999; margin-top:5px;">貼上對話紀錄後選好篇幅、按右上角按鈕，AI會幫你把下面「諮詢重點與建議」「注意事項」寫好草稿，記得確認後再儲存。如果這裡有填內容，最後也會附在給客戶看的報告書最下方。</div>
+      <div style="font-size:12.5px; color:#999; margin-top:5px;">貼上對話紀錄後選好篇幅、按「AI 整理重點」，AI會幫你把下面「諮詢重點與建議」「注意事項」寫好草稿，記得確認後再儲存。這裡的逐字稿只有你看得到，不會出現在給客戶看的報告書。</div>
     </div>
 
     <div class="field">
