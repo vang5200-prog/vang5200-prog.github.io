@@ -2297,7 +2297,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-25-233';
+const SITE_VERSION = 'v2026-12-25-234';
 /* 量主分頁列高度，讓設定頁的小分頁剛好貼在它下面 */
 (function(){ const set=()=>{ const n=document.getElementById('adminNav'); if(n && n.offsetHeight) document.documentElement.style.setProperty('--adminNavH', n.offsetHeight+'px'); };
   window.addEventListener('resize', set); window.addEventListener('load', set); document.addEventListener('DOMContentLoaded', set); setTimeout(set, 1500); })();
@@ -3600,9 +3600,10 @@ async function offerCouponInReview(b){
   if(!webhookUrl || !b.email || !(Number(b.price)>0)) return;
   const svc = services.find(s=>s.id===b.serviceId);
   if(svc && svc.isCharity) return;
+  const dtQ = '&datetime=' + encodeURIComponent(b.datetime||'');   // 同時段換方案：原本那筆用掉的優惠也要算進來
   try{
     const sepV = webhookUrl.includes('?') ? '&' : '?';
-    const resV = await fetch(webhookUrl + sepV + 'action=vipCheck&email=' + encodeURIComponent(b.email));
+    const resV = await fetch(webhookUrl + sepV + 'action=vipCheck&email=' + encodeURIComponent(b.email) + dtQ);
     const dV = await resV.json();
     if(pendingBooking !== b) return;
     reviewCredit = Number(dV && dV.credit)||0;
@@ -3621,7 +3622,7 @@ async function offerCouponInReview(b){
   }catch(eV){ console.warn('特殊折扣查詢失敗', eV); }
   try{
     const sep0 = webhookUrl.includes('?') ? '&' : '?';
-    const res0 = await fetch(webhookUrl + sep0 + 'action=oldClientCheck&email=' + encodeURIComponent(b.email));
+    const res0 = await fetch(webhookUrl + sep0 + 'action=oldClientCheck&email=' + encodeURIComponent(b.email) + dtQ);
     const d0 = await res0.json();
     if(d0 && d0.isOld){
       if(pendingBooking !== b) return;
@@ -3635,12 +3636,18 @@ async function offerCouponInReview(b){
   }catch(e0){ console.warn('老客戶查詢失敗', e0); }
   try{
     const sep = webhookUrl.includes('?') ? '&' : '?';
-    const res = await fetch(webhookUrl + sep + 'action=couponCheck&email=' + encodeURIComponent(b.email));
+    const res = await fetch(webhookUrl + sep + 'action=couponCheck&email=' + encodeURIComponent(b.email) + dtQ);
     const data = await res.json();
-    if(!data || !data.hasCoupon) return;
+    if(!data || !(data.hasCoupon || data.held)) return;
     if(pendingBooking !== b) return;
     const box = document.getElementById('couponOfferBox');
     if(!box) return;
+    if(data.held){   // 原本那筆已經用了券：換方案沿用同一張，不用再選
+      const o1 = Number(b.price), f1 = couponDiscounted(o1), fee1 = document.getElementById('reviewFeeLine');
+      if(fee1) fee1.innerHTML = creditFee(o1, f1, '95折');
+      box.innerHTML = `<div style="background:#FFF8E8; border:1.5px solid var(--gold-border); border-radius:12px; padding:12px 14px; margin-top:12px; font-size:16px; line-height:1.8; color:var(--soft-pink);">🎫 你原本使用的 95 折優惠券會繼續套用，應付 <b>NT$${(f1-creditOf(f1)).toLocaleString()}</b>。</div>`;
+      return;
+    }
     const exp = String(data.expiresAt||'').replace(/-/g,'/');
     box.dataset.exp = exp;
     const fin0 = couponDiscounted(b.price), fin = (fin0-creditOf(fin0)).toLocaleString();
@@ -3724,6 +3731,7 @@ async function confirmAndSubmit(confirmPlanChange, confirmSecondBooking, confirm
   }
   // 如果後端判斷這是同一人（同Email）在同一個時段的重複送出，
   // 就不再當成一筆新預約，改用原本那筆的代碼顯示，避免出現兩筆一樣的預約
+  if(result && result.duplicate && result.finalPrice != null){ rec.price = Number(result.finalPrice); }
   if(result && result.couponApplied && result.finalPrice != null){ rec.price = Number(result.finalPrice); }
   if(result && result.vipApplied && result.finalPrice != null){ rec.price = Number(result.finalPrice); rec.vip = result.vipLabel || '是'; }
   if(result && result.oldClientApplied && result.finalPrice != null){ rec.price = Number(result.finalPrice); rec.oldClient = '是'; rec._ocName = result.oldClientName || rec.name; }
@@ -4277,7 +4285,7 @@ function confirmedAllCard(nt){
   return `<div class="stat-card gold"><div class="num">${nt(total(all))}</div><div class="lab">💰 總收金額${months}${free?`<br><span style="color:#B5AFA3;">🎁 另外有免費 ${free} 人，沒有算在上面</span>`:''}</div></div>`;
 }
 /* 網站需要的後端版本：線上的比這個舊，儀表板就提醒笑笑部署（每次改 Code.gs 一起改，rt.mjs check 會檢查） */
-const NEED_BACKEND = '後端-2026-12-25-1';
+const NEED_BACKEND = '後端-2026-12-25-2';
 /* 介紹人填的是客人自己（名字或 Email 一樣）→ 不發券 */
 function isSelfRef(r){ const f=x=>String(x||'').trim().toLowerCase(); const ref=f(r&&r.referrer); return !!ref && (ref===f(r.name) || ref===f(r.email)); }
 let backendVer = '', backendAt = 0;
