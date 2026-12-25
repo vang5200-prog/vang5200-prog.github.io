@@ -2295,7 +2295,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-24-230';
+const SITE_VERSION = 'v2026-12-25-231';
 /* 量主分頁列高度，讓設定頁的小分頁剛好貼在它下面 */
 (function(){ const set=()=>{ const n=document.getElementById('adminNav'); if(n && n.offsetHeight) document.documentElement.style.setProperty('--adminNavH', n.offsetHeight+'px'); };
   window.addEventListener('resize', set); window.addEventListener('load', set); document.addEventListener('DOMContentLoaded', set); setTimeout(set, 1500); })();
@@ -4301,6 +4301,16 @@ async function checkBackendVer(){
 }
 /* 逾時取消後客戶才說已匯款，而且你還沒處理 */
 function isLatePaid(r){ return r.status==='已取消' && !!r.latePaid && !/已處理逾時匯款】/.test(String(r.other||'')); }
+/* 笑笑按了「先不要自動傳」：備註寫上【…先不自動傳協助改約】，後端 rebookAutoCheck_ 看到「協助改約】」就不會傳 */
+function rebookPaused(r){ return /先不自動傳協助改約】/.test(String(r.other||'')); }
+async function pauseRebook(id, btn){
+  const r=records.find(x=>x.id===id); if(!r) return;
+  btn.disabled=true;
+  const other=(r.other?r.other+'\n':'')+'【'+rebookStamp(Date.now())+' 先不自動傳協助改約】';
+  let k=null; try{ k=await ocCall({type:'updateRecord', code:r.code, other}); }catch(e){}
+  if(!k||!k.ok){ btn.disabled=false; toast('沒有存到雲端，請再按一次'); return; }
+  r.other=other; saveRecords(records); renderList(); renderDashboard(); toast('✅ 系統不會自動傳改約訊息給他了');
+}
 async function doneLatePaid(id, btn){
   const r=records.find(x=>x.id===id); if(!r) return;
   if(!confirm('「'+(r.name||'客戶')+'」這筆處理好了嗎？\n\n按「確定」後會從待辦拿掉，不會傳訊息給客戶。\n\n（如果有收到錢、要恢復預約，請按「取消」，再按「去處理」。）')) return;
@@ -4525,10 +4535,11 @@ function renderList(){
       ${r.status==='已確認'?(()=>{ const t=new Date(r.datetime); const past=!isNaN(t)&&t.getTime()<=Date.now();
         return past ? `<div class="rec-note" style="background:#FFF4E5; color:#9A5B00;">🕘 諮詢時間已過，還沒結案（做完報告書後，記得按下面「結案」）</div>` : `<div class="rec-note">⏳ 還沒諮詢</div>`; })():''}
       ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?(()=>{ const n=rebookedAs(r); return n ? `<div class="rec-note" style="background:#EEF7E8; color:#4C7A2E;">${n.status==='待確認'?'⏳ 他已經重新預約，還沒確認':'🎉 改約成功'}：${fmtDt(n.datetime)}（🔑 ${esc(n.code)}）</div>` : ''; })():''}
-      ${isLatePaid(r)?`<div class="rec-note" style="background:#FFF1F0;color:#B3261E;">💰 取消後他說已經匯款了，請核對。有收到錢：按「編輯」把狀態改回「待確認」，再按「確認預約」</div>`:''}
-      ${(!rebookedAs(r) && cancelWhy(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">${cancelWhy(r)}，你不用動手</div>`:''}
+      ${isLatePaid(r)?`<div class="rec-note" style="background:#FFF1F0;color:#B3261E;">💰 取消後他說已經匯款了，請核對。有收到錢：按「編輯」把狀態改回「待確認」，再按「確認預約」。<br>還在處理匯款：先改回「待確認」，時段會幫他留著，不會傳訊息、也不會再自動取消</div>`:''}
+      ${(!rebookedAs(r) && cancelWhy(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">${cancelWhy(r)}${rebookPaused(r)?'':'，你不用動手'}</div>`:''}
       ${(()=>{ const k=r.status==='已取消'?records.filter(x=>x.status==='已取消' && samePerson(x,r)):[]; return k.length>1 && !k.some(x=>Number(x.createdAt)>Number(r.createdAt)) ? `<div class="rec-note">📌 這位客戶一共取消 ${k.length} 筆，清單只顯示最新這筆（搜尋名字可以看全部）</div>` : ''; })()}
-      ${(r.status==='已取消' && r.rebookAt && !rebookSentAt(r) && !rebookedAs(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">🤖 他如果沒有重新預約，系統會在 ${rebookStamp(r.rebookAt)} 自動傳 LINE 協助改約，你不用動手</div>`:''}
+      ${(r.status==='已取消' && (r.latePaid || rebookPaused(r)) && !rebookSentAt(r) && !rebookedAs(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">✋ 系統不會自動傳改約訊息給他${r.latePaid?'（他已經回報匯款）':'（你按了先不要傳），要傳再按「協助改約」'}</div>`:''}
+      ${(r.status==='已取消' && r.rebookAt && !r.latePaid && !rebookPaused(r) && !rebookSentAt(r) && !rebookedAs(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">🤖 他如果沒有重新預約，系統會在 ${rebookStamp(r.rebookAt)} 自動傳 LINE 協助改約，你不用動手<br><button type="button" onclick="pauseRebook('${r.id}',this)" style="margin-top:8px; font-family:inherit; cursor:pointer; border:1.5px solid #9DB597; background:#fff; color:#55694F; font-size:14px; font-weight:700; padding:6px 14px; border-radius:999px;">✋ 我還在跟他處理，先不要自動傳</button></div>`:''}
       <div class="rec-actions">
         ${r.status==='待確認'?`<button class="primary" onclick="quickStatus('${r.id}','已確認')">確認預約</button>`:''}
         ${r.status==='已確認'?(()=>{ const t=new Date(r.datetime); const past = !isNaN(t) && t.getTime() <= Date.now();
@@ -4582,7 +4593,7 @@ function renderList(){
   // autos：系統隔天會自動傳，或他已經重新登記、等確認 → 都不用動手
   // 系統已經通知過他（逾時等）的也歸這裡；同一位客戶重複取消的只顯示最新一筆，搜尋時才全部列出
   const isOld = r=> !q && r.status==='已取消' && !isLatePaid(r) && others.some(x=>x!==r && x.status==='已取消' && Number(x.createdAt)>Number(r.createdAt) && samePerson(x,r));
-  others.filter(r=>!isOld(r)).forEach(r=>{ const n = rebookedAs(r); (isLatePaid(r) ? toHelp : n && n.status!=='待確認' ? rebooked : n ? autos : rebookSentAt(r) ? helped : (r.rebookAt || cancelWhy(r)) ? autos : toHelp).push(r); });
+  others.filter(r=>!isOld(r)).forEach(r=>{ const n = rebookedAs(r); (isLatePaid(r) ? toHelp : n && n.status!=='待確認' ? rebooked : n ? autos : rebookSentAt(r) ? helped : rebookPaused(r) ? toHelp : (r.rebookAt || cancelWhy(r)) ? autos : toHelp).push(r); });
   const othersN = toHelp.length + autos.length + helped.length;
   const showOthers = othersN || (q && rebooked.length);
   const doneList = list.filter(r=>r.status==='已完成').sort(desc);
