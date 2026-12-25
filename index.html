@@ -1438,6 +1438,7 @@ function pendingTodo(r){
   const me=text=>({me:true,text}), auto=text=>({me:false,text});
   const paid=Number(r.price)>0, t=new Date(r.datetime).getTime();
   if(!isNaN(t) && t<=Date.now()) return me('預約時間已經過了還沒確認，請到「預約清單」確認或取消');
+  if(paid && r.payReported && r.payImg!==false) return me('🖼️ 他傳了'+(r.payImg?'圖片':'後5碼或圖片')+(isWaitRow(r)||isWaitTurn(r)?'（他是候補）':'')+'，請到 LINE 看是不是匯款：是的話，收到錢後按「確認預約」'+(r.payImg?'；不是的話，按「他還沒匯款」':''));
   if(paid && r.payReported) return me(isWaitRow(r)||isWaitTurn(r) ? '💰 他說已經匯款，但他是候補，請到 LINE 看訊息' : '💰 他說已經匯款了，核對收到錢後按「確認預約」');
   if(isWaitRow(r)) return auto('候補中，輪到他時系統會自動通知');
   if(isWaitTurn(r) && r.lineUserId) return auto('輪到他了，系統會自動傳匯款資訊給他（晚上 10 點到早上 9 點不傳，等早上 9 點）');
@@ -1454,7 +1455,7 @@ function pendingTodo(r){
   }
   return me(paid ? '請確認金額，再按「💬 傳送應付金額給客戶」' : '不用匯款，確認時間可以就按「確認預約」');
 }
-function statusBadge(r){ return isToFinish(r) ? '<span class="badge" style="background:#FFF4E5; color:#9A5B00;">🕘 待完成</span>' : isWaitRow(r) ? '<span class="badge" style="background:#EAF3EA; color:#55694F;">⏳ 候補第 '+Number(r.waitAhead)+' 位</span>' : isWaitTurn(r) && r.lineUserId ? '<span class="badge" style="background:#EAF3EA; color:#55694F;">🔔 等系統通知他</span>' : isAwaitPay(r) && r.payReported ? '<span class="badge awaitpay">💰 說已匯款</span>' : isAwaitPay(r) ? '<span class="badge awaitpay">💸 待付款</span>' : '<span class="badge '+(STATUS_CLASS[r.status]||'')+'">'+r.status+'</span>'; }
+function statusBadge(r){ return isToFinish(r) ? '<span class="badge" style="background:#FFF4E5; color:#9A5B00;">🕘 待完成</span>' : isWaitRow(r) ? '<span class="badge" style="background:#EAF3EA; color:#55694F;">⏳ 候補第 '+Number(r.waitAhead)+' 位</span>' : isWaitTurn(r) && r.lineUserId ? '<span class="badge" style="background:#EAF3EA; color:#55694F;">🔔 等系統通知他</span>' : isAwaitPay(r) && r.payReported ? '<span class="badge awaitpay">'+(r.payImg===false?'💰 說已匯款':'🖼️ 待核對')+'</span>' : isAwaitPay(r) ? '<span class="badge awaitpay">💸 待付款</span>' : '<span class="badge '+(STATUS_CLASS[r.status]||'')+'">'+r.status+'</span>'; }
 const DEFAULT_LINE='https://lin.ee/5VQ5gbz';
 
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
@@ -1694,7 +1695,7 @@ function cloudRead(payload){
    要等寫完再重抓，不然剛改好的狀態會被舊資料蓋回去。 */
 let cloudWriteSeq = 0, cloudWriting = 0, waitSyncTimer = null;
 const WAIT_AFFECTS = ['updateStatus','rejectBooking','deleteRecord','updateRecord','sendPaymentInfo','markPaySent'];
-const RECORD_WRITES = ['charityRestore','updateStatus','confirmBooking','rejectBooking','deleteRecord','updateRecord','addManualBooking','setWpDone','markPaySent','sendPaymentInfo','bindLine','campaignAssign','saveLead','deleteLead'];
+const RECORD_WRITES = ['charityRestore','updateStatus','confirmBooking','rejectBooking','deleteRecord','updateRecord','addManualBooking','setWpDone','markPaySent','markNotPaid','sendPaymentInfo','bindLine','campaignAssign','saveLead','deleteLead'];
 (function(){
   const origFetch = window.fetch.bind(window);
   window.fetch = function(url, opt){
@@ -2295,7 +2296,7 @@ function scrollToBooking(){ document.getElementById('bookingAnchor').scrollIntoV
    XXX 可以是：①服務項目的代碼（後台「服務方案管理」每個項目底下有現成的連結可以複製，
    改名字、調順序都不會失效）②卡片上的編號（例如 2 就是第二個項目）③項目名稱裡的關鍵字
 ============================================================ */
-const SITE_VERSION = 'v2026-12-25-231';
+const SITE_VERSION = 'v2026-12-25-232';
 /* 量主分頁列高度，讓設定頁的小分頁剛好貼在它下面 */
 (function(){ const set=()=>{ const n=document.getElementById('adminNav'); if(n && n.offsetHeight) document.documentElement.style.setProperty('--adminNavH', n.offsetHeight+'px'); };
   window.addEventListener('resize', set); window.addEventListener('load', set); document.addEventListener('DOMContentLoaded', set); setTimeout(set, 1500); })();
@@ -4275,7 +4276,7 @@ function confirmedAllCard(nt){
   return `<div class="stat-card gold"><div class="num">${nt(total(all))}</div><div class="lab">💰 總收金額${months}${free?`<br><span style="color:#B5AFA3;">🎁 另外有免費 ${free} 人，沒有算在上面</span>`:''}</div></div>`;
 }
 /* 網站需要的後端版本：線上的比這個舊，儀表板就提醒笑笑部署（每次改 Code.gs 一起改，rt.mjs check 會檢查） */
-const NEED_BACKEND = '後端-2026-12-24-1';
+const NEED_BACKEND = '後端-2026-12-25-1';
 /* 介紹人填的是客人自己（名字或 Email 一樣）→ 不發券 */
 function isSelfRef(r){ const f=x=>String(x||'').trim().toLowerCase(); const ref=f(r&&r.referrer); return !!ref && (ref===f(r.name) || ref===f(r.email)); }
 let backendVer = '', backendAt = 0;
@@ -4302,7 +4303,18 @@ async function checkBackendVer(){
 /* 逾時取消後客戶才說已匯款，而且你還沒處理 */
 function isLatePaid(r){ return r.status==='已取消' && !!r.latePaid && !/已處理逾時匯款】/.test(String(r.other||'')); }
 /* 笑笑按了「先不要自動傳」：備註寫上【…先不自動傳協助改約】，後端 rebookAutoCheck_ 看到「協助改約】」就不會傳 */
-function rebookPaused(r){ return /先不自動傳協助改約】/.test(String(r.other||'')); }
+function rebookPaused(r){ return !!r.payHold || /先不自動傳協助改約】/.test(String(r.other||'')); }
+/* 「他還沒匯款」：客戶傳的不是匯款證明時，拿掉「已回報匯款」的標記（後端 markNotPaid_；舊版後端沒有 payImg，不顯示按鈕） */
+function notPaidBtn(r){ return r.payImg===undefined ? '' : `<br><button type="button" onclick="markNotPaid('${r.id}',this)" style="margin-top:8px; font-family:inherit; cursor:pointer; border:1.5px solid #D9A59F; background:#fff; color:#B3261E; font-size:14px; font-weight:700; padding:6px 14px; border-radius:999px;">✕ 他還沒匯款</button>`; }
+async function markNotPaid(id, btn){
+  const r=records.find(x=>x.id===id); if(!r) return;
+  if(!confirm('「'+(r.name||'客戶')+'」還沒匯款嗎？\n\n按「確定」後會拿掉「已回報匯款」的標記。\n不會傳訊息給客戶，也不會倒數或自動取消。')) return;
+  btn.disabled=true;
+  let k=null; try{ k=await ocCall({type:'markNotPaid', code:r.code}); }catch(e){}
+  if(!k||!k.ok){ btn.disabled=false; toast('沒有存到雲端，請再按一次'); return; }
+  Object.assign(r,{payReported:false,payImg:false,latePaid:false,payTimer:false,rebookAt:0,payHold:true});
+  saveRecords(records); renderList(); renderDashboard(); toast('✅ 已改成還沒匯款');
+}
 async function pauseRebook(id, btn){
   const r=records.find(x=>x.id===id); if(!r) return;
   btn.disabled=true;
@@ -4367,7 +4379,7 @@ function renderDashboard(){
   const lq=lineQuotaState();
   const todoN=late.length+mine.length+over.length+(needDeploy?1:0)+(lq&&lq.warn?1:0);
   document.getElementById('todoTitle').textContent = todoN ? '📌 要你做的事（'+todoN+'）' : '📌 要你做的事';
-  if(late.length) html+=head('💰 被取消後說已經匯款（'+late.length+'）')+late.map(r=>item(r,'請核對有沒有收到錢。<br>有收到：按「去處理」→「編輯」，把狀態改回「待確認」，再按「確認預約」。<br>沒收到：到 LINE 回覆他，再按「處理好了」。','late')).join('');
+  if(late.length) html+=head('💰 被取消後傳來匯款資料或圖片（'+late.length+'）')+late.map(r=>item(r,(r.payImg?'他傳了圖片，不一定是匯款截圖，請先到 LINE 看。<br>':'請核對有沒有收到錢。<br>')+'有收到：按「去處理」→「編輯」，把狀態改回「待確認」，再按「確認預約」。<br>沒收到：到 LINE 回覆他，再按「處理好了」。','late')).join('');
   if(mine.length) html+=head('🔴 待確認（'+mine.length+'）')+mine.map(x=>item(x.r,x.text,true)).join('');
   if(over.length) html+=head('🕘 諮詢完還沒結案（'+over.length+'）')+over.map(r=>{
     const rep=reports.find(x=>x.bookingCode===r.code);
@@ -4535,10 +4547,11 @@ function renderList(){
       ${r.status==='已確認'?(()=>{ const t=new Date(r.datetime); const past=!isNaN(t)&&t.getTime()<=Date.now();
         return past ? `<div class="rec-note" style="background:#FFF4E5; color:#9A5B00;">🕘 諮詢時間已過，還沒結案（做完報告書後，記得按下面「結案」）</div>` : `<div class="rec-note">⏳ 還沒諮詢</div>`; })():''}
       ${(r.status==='已取消'||r.status==='臨時取消'||r.status==='無故爽約')?(()=>{ const n=rebookedAs(r); return n ? `<div class="rec-note" style="background:#EEF7E8; color:#4C7A2E;">${n.status==='待確認'?'⏳ 他已經重新預約，還沒確認':'🎉 改約成功'}：${fmtDt(n.datetime)}（🔑 ${esc(n.code)}）</div>` : ''; })():''}
-      ${isLatePaid(r)?`<div class="rec-note" style="background:#FFF1F0;color:#B3261E;">💰 取消後他說已經匯款了，請核對。有收到錢：按「編輯」把狀態改回「待確認」，再按「確認預約」。<br>還在處理匯款：先改回「待確認」，時段會幫他留著，不會傳訊息、也不會再自動取消</div>`:''}
+      ${isLatePaid(r)?`<div class="rec-note" style="background:#FFF1F0;color:#B3261E;">${r.payImg===false?'💰 取消後他傳了匯款帳號後5碼，請核對。':r.payImg?'🖼️ 取消後他傳了圖片，不一定是匯款截圖，請到 LINE 看。':'💰 取消後他傳了後5碼或圖片，請到 LINE 看是不是匯款。'}有收到錢：按「編輯」把狀態改回「待確認」，再按「確認預約」。<br>還在處理匯款：先改回「待確認」，時段會幫他留著，不會傳訊息、也不會再自動取消${notPaidBtn(r)}</div>`:''}
+      ${(r.status==='待確認' && r.payReported && Number(r.price)>0)?`<div class="rec-note" style="background:#FFF1F0;color:#B3261E;">${r.payImg===false?'💰 他傳了匯款帳號後5碼，核對收到錢後按「確認預約」':(r.payImg?'🖼️ 他傳了圖片，不一定是匯款截圖':'💰 他傳了後5碼或圖片')+'，請到 LINE 看。是匯款的話，收到錢後按「確認預約」'}${notPaidBtn(r)}</div>`:''}
       ${(!rebookedAs(r) && cancelWhy(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">${cancelWhy(r)}${rebookPaused(r)?'':'，你不用動手'}</div>`:''}
       ${(()=>{ const k=r.status==='已取消'?records.filter(x=>x.status==='已取消' && samePerson(x,r)):[]; return k.length>1 && !k.some(x=>Number(x.createdAt)>Number(r.createdAt)) ? `<div class="rec-note">📌 這位客戶一共取消 ${k.length} 筆，清單只顯示最新這筆（搜尋名字可以看全部）</div>` : ''; })()}
-      ${(r.status==='已取消' && (r.latePaid || rebookPaused(r)) && !rebookSentAt(r) && !rebookedAs(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">✋ 系統不會自動傳改約訊息給他${r.latePaid?'（他已經回報匯款）':'（你按了先不要傳），要傳再按「協助改約」'}</div>`:''}
+      ${(r.status==='已取消' && (r.latePaid || rebookPaused(r)) && !rebookSentAt(r) && !rebookedAs(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">✋ 系統不會自動傳改約訊息給他${r.latePaid?'（等你核對匯款）':'（你還在跟他處理），要傳再按「協助改約」'}</div>`:''}
       ${(r.status==='已取消' && r.rebookAt && !r.latePaid && !rebookPaused(r) && !rebookSentAt(r) && !rebookedAs(r))?`<div class="rec-note" style="background:#EAF3EA;color:#55694F;">🤖 他如果沒有重新預約，系統會在 ${rebookStamp(r.rebookAt)} 自動傳 LINE 協助改約，你不用動手<br><button type="button" onclick="pauseRebook('${r.id}',this)" style="margin-top:8px; font-family:inherit; cursor:pointer; border:1.5px solid #9DB597; background:#fff; color:#55694F; font-size:14px; font-weight:700; padding:6px 14px; border-radius:999px;">✋ 我還在跟他處理，先不要自動傳</button></div>`:''}
       <div class="rec-actions">
         ${r.status==='待確認'?`<button class="primary" onclick="quickStatus('${r.id}','已確認')">確認預約</button>`:''}
